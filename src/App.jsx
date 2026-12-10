@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './App.css';
-import { initPortableStorage, userData, appState, boards as boardsStorage, sessions as sessionsStorage, shop as shopStorage, labels as labelsStorage } from './utils/storage';
+import { initPortableStorage, userData, appState, boards as boardsStorage, sessions as sessionsStorage, shop as shopStorage, labels as labelsStorage, game as gameStorage } from './utils/storage';
+import GamePage from './features/game/GamePage';
 
 // Toolbar icons
 import homeIcon from './imgs/icons/home.png';
 import statsIcon from './imgs/icons/stats.png';
 import shopIcon from './imgs/icons/shop.png';
 import settingsIcon from './imgs/icons/settings.png';
+import questsIcon from './imgs/icons/quests.svg';
 
 // Timer icons from public folder
 import playIcon from './imgs/icons/play.png';
@@ -811,7 +813,8 @@ function App() {
           appState.clear(),
           boardsStorage.clear(),
           sessionsStorage.clear(),
-          shopStorage.clear()
+          shopStorage.clear(),
+          gameStorage.clear()
         ]);
       } catch (error) {
         // Error clearing storage
@@ -2194,6 +2197,13 @@ function App() {
             <img src={homeIcon} alt="Kanban" className="toolbar-icon" />
           </button>
           <button
+            onClick={() => setCurrentPage('quests')}
+            className={currentPage === 'quests' ? 'active' : ''}
+            title="Quests"
+          >
+            <img src={questsIcon} alt="Quests" className="toolbar-icon pixel-icon" />
+          </button>
+          <button
             onClick={() => setCurrentPage('stats')}
             className={currentPage === 'stats' ? 'active' : ''}
             title="Stats"
@@ -3427,6 +3437,8 @@ function App() {
                 </div>
         </div>
       )}
+
+      {currentPage === 'quests' && <GamePage />}
 
       {/* SETTINGS PAGE */}
       {currentPage === 'settings' && (

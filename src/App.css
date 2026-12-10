@@ -5443,3 +5443,7 @@ body, html, #root {
   transform: none;
   box-shadow: none;
 }
+
+.toolbar-icon.pixel-icon {
+  image-rendering: pixelated;
+}
