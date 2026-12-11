@@ -1,7 +1,7 @@
 // Browser persistence (localStorage) for the web app
 
 const PREFIX = 'timey:';
-const FILES = ['app-state', 'user-data', 'boards', 'sessions', 'shop', 'labels'];
+const FILES = ['app-state', 'user-data', 'boards', 'sessions', 'shop', 'labels', 'game'];
 
 class PortableStorage {
   constructor() {
@@ -161,4 +161,13 @@ export const labels = {
   setAll: (data) => storage.setFile('labels', data),
   remove: (key) => storage.remove('labels', key),
   clear: () => storage.clearFile('labels')
+};
+
+export const game = {
+  get: (key, defaultValue) => storage.get('game', key, defaultValue),
+  set: (key, value) => storage.set('game', key, value),
+  getAll: () => storage.getFile('game'),
+  setAll: (data) => storage.setFile('game', data),
+  remove: (key) => storage.remove('game', key),
+  clear: () => storage.clearFile('game')
 };

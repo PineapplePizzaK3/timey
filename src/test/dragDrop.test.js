@@ -7,7 +7,7 @@ const localStorageMock = {
   removeItem: vi.fn(),
   clear: vi.fn(),
 }
-global.localStorage = localStorageMock
+globalThis.localStorage = localStorageMock
 
 describe('Drag and Drop Functionality', () => {
   beforeEach(() => {
@@ -73,7 +73,7 @@ describe('Drag and Drop Functionality', () => {
       }
 
       // Simulate column drag start
-      const onColumnDragStart = (columnId) => (e) => {
+      const onColumnDragStart = () => (e) => {
         e.dataTransfer.effectAllowed = 'move'
       }
 
@@ -121,7 +121,7 @@ describe('Drag and Drop Functionality', () => {
       }
 
       // Simulate onDragOver
-      const onDragOver = (columnId) => (e) => {
+      const onDragOver = () => (e) => {
         e.preventDefault()
       }
 
@@ -151,47 +151,6 @@ describe('Drag and Drop Functionality', () => {
     })
   })
 
-  describe('XP Awarding on Task Movement', () => {
-    it('should award XP when moving to done column', () => {
-      const columns = [
-        { id: 'col_todo', title: 'To Do' },
-        { id: 'col_done', title: 'Done' }
-      ]
-
-      const targetColumnId = 'col_done'
-      const xpPerTaskCompletion = 25
-
-      const doneColumn = columns.find(col => col.id === targetColumnId)
-      const isDoneColumn = doneColumn?.title.toLowerCase().includes('done')
-
-      expect(isDoneColumn).toBe(true)
-
-      if (isDoneColumn) {
-        const xpToAward = xpPerTaskCompletion
-        expect(xpToAward).toBe(25)
-      }
-    })
-
-    it('should not award XP when moving to non-done columns', () => {
-      const columns = [
-        { id: 'col_todo', title: 'To Do' },
-        { id: 'col_doing', title: 'Doing' },
-        { id: 'col_done', title: 'Done' }
-      ]
-
-      const targetColumnId = 'col_doing'
-      const xpPerTaskCompletion = 25
-
-      const targetColumn = columns.find(col => col.id === targetColumnId)
-      const isDoneColumn = targetColumn?.title.toLowerCase().includes('done')
-
-      expect(isDoneColumn).toBe(false)
-
-      // XP should not be awarded
-      expect(isDoneColumn).toBe(false)
-    })
-  })
-
   describe('Global Drag Cleanup', () => {
     it('should clear drag states on drag end', () => {
       let dragOverColumnId = 'col_1'
@@ -212,9 +171,6 @@ describe('Drag and Drop Functionality', () => {
     it('should clear drag states on drop', () => {
       let dragOverColumnId = 'col_1'
       let draggedColumnId = null
-
-      // Simulate drop event
-      const mockDropEvent = { preventDefault: vi.fn() }
 
       // Simulate onDrop handler clearing states
       dragOverColumnId = null

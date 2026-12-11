@@ -7,7 +7,7 @@ const localStorageMock = {
   removeItem: vi.fn(),
   clear: vi.fn(),
 }
-global.localStorage = localStorageMock
+globalThis.localStorage = localStorageMock
 
 // Mock advanced statistics calculation function (extracted from App.jsx)
 const getAdvancedStats = (sessions, tasks, startDate, endDate) => {
@@ -22,8 +22,6 @@ const getAdvancedStats = (sessions, tasks, startDate, endDate) => {
   // Basic metrics
   const totalSessions = filteredSessions.length;
   const totalTime = filteredSessions.reduce((sum, s) => sum + s.durationSec, 0);
-  const totalCoins = filteredSessions.reduce((sum, s) => sum + s.coinsEarned, 0);
-  const totalXp = filteredSessions.reduce((sum, s) => sum + (s.xpEarned || 0), 0);
   const totalTasks = filteredTasks.length;
 
   // Average session length
@@ -41,8 +39,6 @@ const getAdvancedStats = (sessions, tasks, startDate, endDate) => {
   return {
     totalSessions,
     totalTime,
-    totalCoins,
-    totalXp,
     totalTasks,
     completedTasks,
     avgSessionLength,
@@ -51,36 +47,9 @@ const getAdvancedStats = (sessions, tasks, startDate, endDate) => {
   };
 };
 
-describe('XP and Goal Calculations', () => {
+describe('Goal and Statistics Calculations', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-  })
-
-  describe('XP Calculations', () => {
-    it('should calculate correct XP for different time durations', () => {
-      // Test XP per minute calculation
-      const xpPerMinute = 1
-      const minutes = 60
-      const expectedXP = Math.max(5, minutes * xpPerMinute) // Minimum 5 XP
-
-      expect(expectedXP).toBe(60)
-    })
-
-    it('should enforce minimum XP for work sessions', () => {
-      const xpPerMinute = 1
-      const minutes = 1 // Very short session
-      const expectedXP = Math.max(5, minutes * xpPerMinute)
-
-      expect(expectedXP).toBe(5) // Should be minimum 5, not 1
-    })
-
-    it('should handle zero XP per minute', () => {
-      const xpPerMinute = 0
-      const minutes = 60
-      const expectedXP = Math.max(5, minutes * xpPerMinute)
-
-      expect(expectedXP).toBe(5) // Should still be minimum 5
-    })
   })
 
   describe('Weekly Goal Progress', () => {
@@ -106,24 +75,6 @@ describe('XP and Goal Calculations', () => {
       const percentage = Math.round((current / target) * 100)
 
       expect(percentage).toBe(75)
-    })
-  })
-
-  describe('Coin Earning Logic', () => {
-    it('should calculate coins earned over time', () => {
-      const coinsPerMinute = 10
-      const coinAwardIntervalMinutes = 30
-      const effectiveRate = coinsPerMinute / coinAwardIntervalMinutes
-
-      expect(effectiveRate).toBe(1/3) // 10 coins per 30 minutes = 1/3 coin per minute
-    })
-
-    it('should handle different award intervals', () => {
-      const coinsPerMinute = 60
-      const coinAwardIntervalMinutes = 1
-      const effectiveRate = coinsPerMinute / coinAwardIntervalMinutes
-
-      expect(effectiveRate).toBe(60) // 60 coins per minute
     })
   })
 
@@ -181,8 +132,6 @@ describe('XP and Goal Calculations', () => {
 
       expect(stats.totalSessions).toBe(3);
       expect(stats.totalTime).toBe(8100); // 30 + 60 + 45 minutes in seconds
-      expect(stats.totalCoins).toBe(45); // 10 + 20 + 15
-      expect(stats.totalXp).toBe(135); // 30 + 60 + 45
     });
 
     it('should calculate average session length', () => {
@@ -211,8 +160,6 @@ describe('XP and Goal Calculations', () => {
 
       expect(stats.totalSessions).toBe(0);
       expect(stats.totalTime).toBe(0);
-      expect(stats.totalCoins).toBe(0);
-      expect(stats.totalXp).toBe(0);
       expect(stats.totalTasks).toBe(0);
       expect(stats.completedTasks).toBe(0);
       expect(stats.avgSessionLength).toBe(0);

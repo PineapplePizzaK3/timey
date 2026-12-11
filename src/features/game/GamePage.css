@@ -1,0 +1,289 @@
+/* Quests page — palette tokens follow the art direction (forest green, earthy
+   brown, amber, muted gold, deep navy/purple, soft blue). Phase 2 will promote
+   these into the shared pixel-art design system. */
+.game-page {
+  --g-navy: #1b1f3a;
+  --g-navy-2: #252a4d;
+  --g-purple: #3b2d5c;
+  --g-forest: #2f5d3a;
+  --g-forest-light: #5d9b4f;
+  --g-brown: #6b4423;
+  --g-parchment: #f1e3c2;
+  --g-amber: #f2a541;
+  --g-gold: #d8b25a;
+  --g-magic: #7ec8e3;
+  --g-text: #f4ead5;
+  --g-muted: #b9b0c9;
+  --g-danger: #e06c5a;
+  --g-border: #0e1024;
+
+  background: linear-gradient(180deg, var(--g-navy) 0%, var(--g-purple) 100%);
+  color: var(--g-text);
+}
+
+.game-page h2,
+.game-page h3 {
+  margin: 0 0 10px;
+}
+
+.game-page h2 { font-size: 1.4rem; letter-spacing: 0.5px; }
+.game-page h3 { font-size: 1.05rem; }
+
+.game-muted { color: var(--g-muted); margin: 0; }
+.game-muted.small, .small { font-size: 0.85rem; }
+
+.game-panel {
+  background: var(--g-navy-2);
+  border: 2px solid var(--g-border);
+  box-shadow: inset 0 0 0 2px #3a4070, 4px 4px 0 rgba(0, 0, 0, 0.35);
+  padding: 18px;
+}
+
+.game-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.game-main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* Buttons */
+.game-btn {
+  border-radius: 0;
+  border: 2px solid var(--g-border);
+  background: #3a4070;
+  color: var(--g-text);
+  padding: 7px 14px;
+  font-family: inherit;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.3), inset 2px 2px 0 rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+.game-btn:hover:not(:disabled) { filter: brightness(1.15); border-color: var(--g-border); }
+.game-btn:active:not(:disabled) { transform: translateY(1px); }
+.game-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.game-btn.primary { background: var(--g-forest); }
+.game-btn.claim { background: var(--g-amber); color: #2a1a05; }
+.game-btn.subtle { background: transparent; border-color: transparent; box-shadow: none; color: var(--g-muted); }
+.game-btn.subtle:hover { color: var(--g-text); }
+
+.game-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+/* Forms */
+.game-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; flex: 1; min-width: 140px; }
+.game-field > span { font-size: 0.85rem; color: var(--g-muted); font-weight: 600; }
+.game-field input,
+.game-field select,
+.game-field textarea {
+  background: #14172e;
+  color: var(--g-text);
+  border: 2px solid var(--g-border);
+  padding: 7px 9px;
+  font-family: inherit;
+  font-size: 0.95rem;
+}
+.game-field input:focus,
+.game-field select:focus,
+.game-field textarea:focus { outline: 2px solid var(--g-magic); outline-offset: 0; }
+.game-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.game-check { display: flex; align-items: center; gap: 8px; margin: 6px 0 4px; }
+.game-error {
+  background: rgba(224, 108, 90, 0.15);
+  border: 2px solid var(--g-danger);
+  color: #ffd2c9;
+  padding: 8px 12px;
+  margin: 0 0 14px;
+}
+
+/* Character creation */
+.character-creation { max-width: 640px; margin: 0 auto; }
+.character-creation p { margin-bottom: 16px; }
+.class-picker {
+  border: none;
+  padding: 0;
+  margin: 0 0 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.class-picker legend { font-size: 0.85rem; color: var(--g-muted); font-weight: 600; margin-bottom: 6px; }
+.class-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 2px solid var(--g-border);
+  background: #1e2242;
+  cursor: pointer;
+}
+.class-option input { position: absolute; opacity: 0; pointer-events: none; }
+.class-option span { font-size: 0.8rem; color: var(--g-muted); }
+.class-option.selected { border-color: var(--g-gold); box-shadow: 0 0 0 2px var(--g-gold) inset; }
+.class-option:focus-within { outline: 2px solid var(--g-magic); }
+
+/* Character panel */
+.character-header { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.character-header h2 { margin: 0; }
+.character-level {
+  width: 58px;
+  height: 58px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--g-purple);
+  border: 2px solid var(--g-gold);
+  box-shadow: 3px 3px 0 var(--g-border);
+  line-height: 1;
+}
+.character-level span { font-size: 0.7rem; color: var(--g-gold); }
+.character-level strong { font-size: 1.6rem; }
+
+.xp-meter-label { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 4px; }
+.xp-meter-track, .quest-progress {
+  height: 14px;
+  background: #0f1226;
+  border: 2px solid var(--g-border);
+  overflow: hidden;
+}
+.xp-meter-fill {
+  height: 100%;
+  background: repeating-linear-gradient(90deg, var(--g-magic) 0 6px, #5fb0d0 6px 8px);
+  transition: width 0.4s steps(8);
+}
+.xp-meter p { margin-top: 6px; }
+
+.wallet { display: flex; gap: 10px; margin: 16px 0; }
+.wallet-item { flex: 1; background: #1a1d38; border: 2px solid var(--g-border); padding: 8px 10px; }
+.wallet-item dt { font-size: 0.75rem; color: var(--g-muted); text-transform: uppercase; }
+.wallet-item dd { margin: 0; font-size: 1.4rem; font-weight: 700; }
+.wallet-item.gold dd { color: var(--g-gold); }
+.wallet-item.tokens dd { color: var(--g-magic); }
+
+.reward-history ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.reward-history li { display: flex; flex-direction: column; background: #1a1d38; padding: 6px 8px; border-left: 3px solid var(--g-amber); }
+.reward-quest { font-weight: 700; }
+.reward-values { font-size: 0.85rem; color: var(--g-amber); }
+
+/* Quest log */
+.quest-log-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.quest-log-header h2 { margin: 0; }
+.quest-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.quest-tabs button {
+  border-radius: 0;
+  background: #1a1d38;
+  border: 2px solid var(--g-border);
+  color: var(--g-muted);
+  padding: 5px 10px;
+  font-family: inherit;
+  font-weight: 600;
+}
+.quest-tabs button.active { color: var(--g-text); border-color: var(--g-gold); }
+.quest-empty { padding: 20px 0; }
+.quest-section { margin-top: 16px; }
+.quest-section-title { color: var(--g-gold); text-transform: uppercase; font-size: 0.85rem !important; letter-spacing: 1px; }
+.quest-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+
+.quest-card {
+  background: #1e2242;
+  border: 2px solid var(--g-border);
+  border-left: 5px solid var(--g-forest-light);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.quest-card.type-main { border-left-color: var(--g-gold); }
+.quest-card.type-boss { border-left-color: var(--g-danger); }
+.quest-card.type-daily { border-left-color: var(--g-magic); }
+.quest-card.type-weekly { border-left-color: #a58bd6; }
+.quest-card.status-locked { opacity: 0.7; }
+.quest-card.status-completed { box-shadow: 0 0 0 2px var(--g-amber); }
+.quest-card.status-claimed { opacity: 0.8; }
+.quest-card h3 { margin: 2px 0; }
+.quest-card p { margin: 0; }
+.quest-card-header { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.quest-type { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1px; color: var(--g-muted); }
+.quest-status {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border: 2px solid var(--g-border);
+  white-space: nowrap;
+  background: #2b3060;
+}
+.quest-status.status-active { background: var(--g-forest); }
+.quest-status.status-completed { background: var(--g-amber); color: #2a1a05; }
+.quest-status.status-claimed { background: #3a3550; color: var(--g-muted); }
+.quest-status.status-locked { background: #2a2a35; color: var(--g-muted); }
+.quest-description { font-size: 0.95rem; }
+.quest-lore { font-style: italic; color: var(--g-parchment); opacity: 0.85; font-size: 0.9rem; }
+.quest-objectives { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.quest-objectives label { display: flex; gap: 8px; align-items: center; }
+.quest-objectives label.done { text-decoration: line-through; color: var(--g-muted); }
+.quest-progress { height: 10px; }
+.quest-progress-fill { height: 100%; background: var(--g-forest-light); transition: width 0.3s steps(6); }
+.quest-rewards { display: flex; flex-wrap: wrap; gap: 10px; font-weight: 700; font-size: 0.9rem; }
+.reward-xp { color: var(--g-magic); }
+.reward-gold { color: var(--g-gold); }
+.reward-tokens { color: #c9a7ff; }
+
+.quest-form .game-actions { margin-top: 4px; }
+.prerequisite-picker {
+  border: 2px solid var(--g-border);
+  padding: 8px 12px;
+  margin: 8px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.prerequisite-picker legend { font-size: 0.85rem; color: var(--g-muted); font-weight: 600; }
+.prerequisite-picker label { display: flex; gap: 6px; align-items: center; }
+
+/* Notifications */
+.game-notices {
+  position: relative;
+  background: #2a2240;
+  border: 2px solid var(--g-gold);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.35);
+  padding: 10px 44px 10px 14px;
+  margin-bottom: 16px;
+}
+.game-notices .game-btn { position: absolute; top: 4px; right: 4px; }
+.game-notice { margin: 2px 0; font-weight: 700; }
+.game-notice.reward { color: var(--g-amber); }
+.game-notice.level { color: var(--g-gold); font-size: 1.15rem; }
+.game-notice.unlock { color: var(--g-magic); }
+
+@media (prefers-reduced-motion: reduce) {
+  .xp-meter-fill, .quest-progress-fill { transition: none; }
+}
+
+@media (max-width: 900px) {
+  .game-layout { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 480px) {
+  .game-page.page { padding: 16px; }
+  .quest-grid { grid-template-columns: 1fr; }
+}
+
+.timed-objective {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+.timed-objective .done { text-decoration: line-through; color: var(--g-muted); }
+.timed-objective-progress { font-weight: 700; color: var(--g-magic); white-space: nowrap; }
+.form-hint { margin: -6px 0 12px; }
+
