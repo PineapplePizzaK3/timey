@@ -12,6 +12,7 @@ import {
   abandonQuest,
   deleteQuest,
   refreshQuests,
+  purchaseReward,
 } from '../../game/engine'
 
 let counter
@@ -247,5 +248,89 @@ describe('repeatable quests', () => {
     state = unwrap(claimQuest(state, { questId: quest.id }, ctx())).state
     const result = refreshQuests(state, ctxAt('2027-01-30T08:00:00'))
     expect(result.state).toBe(state)
+  })
+})
+
+describe('timed objectives verified by timer sessions', () => {
+  const session = (questId, endTime, minutes, id = `s-${endTime}`) => ({
+    id,
+    questId,
+    startTime: endTime,
+    endTime,
+    durationSec: minutes * 60,
+  })
+
+  function activeTimedQuest(extra = {}) {
+    let { state, quest } = addQuest(withCharacter(), { objectives: [{ targetMinutes: 60 }], ...extra })
+    state = unwrap(activateQuest(state, { questId: quest.id }, ctx())).state
+    return { state, quest: state.quests.find((q) => q.id === quest.id) }
+  }
+
+  it('creates a time objective with a default label', () => {
+    const { quest } = addQuest(withCharacter(), { objectives: ['Read notes', { targetMinutes: 45 }] })
+    expect(quest.objectives[1]).toMatchObject({ kind: 'time', targetMinutes: 45, label: 'Focus for 45 min (timer)' })
+    expect(quest.objectives[0].kind).toBe('check')
+  })
+
+  it('validates the target minutes', () => {
+    const state = withCharacter()
+    expect(createQuest(state, questInput({ objectives: [{ targetMinutes: 0 }] }), ctx()).ok).toBe(false)
+    expect(createQuest(state, questInput({ objectives: [{ targetMinutes: 12.5 }] }), ctx()).ok).toBe(false)
+    expect(createQuest(state, questInput({ objectives: [{ targetMinutes: 5000 }] }), ctx()).ok).toBe(false)
+  })
+
+  it('cannot be ticked manually', () => {
+    const { state, quest } = activeTimedQuest()
+    const result = toggleObjective(state, { questId: quest.id, objectiveId: quest.objectives[0].id })
+    expect(result.ok).toBe(false)
+    expect(result.error).toMatch(/timer sessions/)
+  })
+
+  it('completes only with enough linked session time after activation', () => {
+    const { state, quest } = activeTimedQuest()
+    const after = '2026-12-10T11:00:00.000Z'
+    const tooLittle = [session(quest.id, after, 40)]
+    expect(completeQuest(state, { questId: quest.id, sessions: tooLittle }, ctx()).error).toMatch(/focus time/)
+
+    const sessions = [session(quest.id, after, 40, 'a'), session(quest.id, '2026-12-10T12:00:00.000Z', 25, 'b')]
+    const done = unwrap(completeQuest(state, { questId: quest.id, sessions }, ctx()))
+    expect(done.state.quests[0].sessionEvidence).toEqual({ minutes: 65, sessionIds: ['a', 'b'] })
+  })
+
+  it('ignores sessions for other quests, unlinked sessions and sessions before activation', () => {
+    const { state, quest } = activeTimedQuest()
+    const sessions = [
+      session('other-quest', '2026-12-10T11:00:00.000Z', 90, 'x'),
+      session(null, '2026-12-10T11:00:00.000Z', 90, 'y'),
+      session(quest.id, '2026-12-09T11:00:00.000Z', 90, 'z'),
+    ]
+    expect(completeQuest(state, { questId: quest.id, sessions }, ctx()).ok).toBe(false)
+  })
+
+  it('awards nothing for sessions alone: XP only arrives on claim', () => {
+    const { state, quest } = activeTimedQuest()
+    const sessions = [session(quest.id, '2026-12-10T11:00:00.000Z', 600)]
+    const completed = unwrap(completeQuest(state, { questId: quest.id, sessions }, ctx())).state
+    expect(completed.character.totalXp).toBe(0)
+    const claimed = unwrap(claimQuest(completed, { questId: quest.id }, ctx())).state
+    expect(claimed.character.totalXp).toBe(quest.rewards.xp)
+  })
+})
+
+describe('spending Gold', () => {
+  it('deducts Gold and records the purchase', () => {
+    let state = withCharacter()
+    state = { ...state, character: { ...state.character, gold: 100 } }
+    const result = unwrap(purchaseReward(state, { itemId: 'item_1', name: 'Movie night', price: 60 }, ctx()))
+    expect(result.state.character.gold).toBe(40)
+    expect(result.state.purchaseHistory[0]).toMatchObject({ itemId: 'item_1', name: 'Movie night', price: 60 })
+  })
+
+  it('rejects purchases without enough Gold, invalid prices or no character', () => {
+    const state = withCharacter()
+    expect(purchaseReward(state, { itemId: 'i', name: 'X', price: 10 }, ctx()).error).toMatch(/Not enough Gold/)
+    expect(purchaseReward(state, { itemId: 'i', name: 'X', price: 0 }, ctx()).ok).toBe(false)
+    expect(purchaseReward(state, { itemId: 'i', name: 'X', price: 2.5 }, ctx()).ok).toBe(false)
+    expect(purchaseReward(createInitialGameState(), { itemId: 'i', name: 'X', price: 1 }, ctx()).ok).toBe(false)
   })
 })

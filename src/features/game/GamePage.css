@@ -276,3 +276,14 @@
   .game-page.page { padding: 16px; }
   .quest-grid { grid-template-columns: 1fr; }
 }
+
+.timed-objective {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+.timed-objective .done { text-decoration: line-through; color: var(--g-muted); }
+.timed-objective-progress { font-weight: 700; color: var(--g-magic); white-space: nowrap; }
+.form-hint { margin: -6px 0 12px; }
+

@@ -10,7 +10,7 @@ const SECTIONS = [
   { status: QUEST_STATUS.CLAIMED, title: 'Claimed' },
 ];
 
-export default function QuestLog({ quests, onAction, onNewQuest }) {
+export default function QuestLog({ quests, sessions, timer, onAction, onNewQuest }) {
   const [typeFilter, setTypeFilter] = useState('all');
   const visible = typeFilter === 'all' ? quests : quests.filter((q) => q.type === typeFilter);
   const countFor = (type) => quests.filter((q) => q.type === type).length;
@@ -62,7 +62,14 @@ export default function QuestLog({ quests, onAction, onNewQuest }) {
             <h3 className="quest-section-title">{title} ({items.length})</h3>
             <div className="quest-grid">
               {items.map((quest) => (
-                <QuestCard key={quest.id} quest={quest} quests={quests} onAction={onAction} />
+                <QuestCard
+                  key={quest.id}
+                  quest={quest}
+                  quests={quests}
+                  sessions={sessions}
+                  timer={timer}
+                  onAction={onAction}
+                />
               ))}
             </div>
           </div>

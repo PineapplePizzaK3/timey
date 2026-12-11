@@ -6,6 +6,9 @@ export {
   QUEST_TYPE_LABELS,
   QUEST_STATUS,
   REPEATABLE_TYPES,
+  OBJECTIVE_KINDS,
+  getQuestFocusMinutes,
+  hasTimedObjectives,
   getDifficulties,
   suggestRewards,
   getQuestProgress,
@@ -23,5 +26,12 @@ export {
   abandonQuest,
   deleteQuest,
   refreshQuests,
+  purchaseReward,
 } from './engine';
+export {
+  LEGACY_CURRENCY_MIGRATION,
+  DEFAULT_LEGACY_GEM_RATE,
+  migrateLegacyCurrency,
+  migrateShopItems,
+} from './migrations';
 export { normalizeGameState } from './persistence';

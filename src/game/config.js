@@ -40,8 +40,11 @@ export const DEFAULT_BALANCE = {
     maxTitleLength: 80,
     maxTextLength: 2000,
     maxObjectiveLength: 120,
+    maxObjectiveMinutes: 1440,
+    maxPurchasePrice: 1000000,
     maxCharacterNameLength: 24,
     rewardHistorySize: 200,
+    purchaseHistorySize: 200,
   },
 
   classes: [

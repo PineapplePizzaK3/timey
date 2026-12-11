@@ -2,7 +2,7 @@
 // repaired so a corrupted save never breaks the app or grants rewards.
 
 import { GAME_STATE_VERSION, createInitialGameState } from './engine';
-import { QUEST_STATUS, QUEST_TYPES } from './quests';
+import { OBJECTIVE_KINDS, QUEST_STATUS, QUEST_TYPES } from './quests';
 
 const STATUSES = Object.values(QUEST_STATUS);
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -30,7 +30,11 @@ function normalizeQuest(raw) {
   if (!QUEST_TYPES.includes(raw.type) || !STATUSES.includes(raw.status)) return null;
   const objectives = (Array.isArray(raw.objectives) ? raw.objectives : [])
     .filter((o) => isObject(o) && str(o.id) && str(o.label))
-    .map((o) => ({ id: o.id, label: o.label, done: Boolean(o.done) }));
+    .map((o) =>
+      o.kind === OBJECTIVE_KINDS.TIME && Number.isInteger(o.targetMinutes) && o.targetMinutes > 0
+        ? { id: o.id, label: o.label, kind: OBJECTIVE_KINDS.TIME, targetMinutes: o.targetMinutes, done: false }
+        : { id: o.id, label: o.label, kind: OBJECTIVE_KINDS.CHECK, done: Boolean(o.done) },
+    );
   if (objectives.length === 0) return null;
   const rewards = isObject(raw.rewards) ? raw.rewards : {};
 
@@ -48,6 +52,13 @@ function normalizeQuest(raw) {
     objectives,
     requiresEvidence: Boolean(raw.requiresEvidence),
     evidence: typeof raw.evidence === 'string' ? raw.evidence : null,
+    sessionEvidence:
+      isObject(raw.sessionEvidence) && Number.isInteger(raw.sessionEvidence.minutes)
+        ? {
+            minutes: Math.max(0, raw.sessionEvidence.minutes),
+            sessionIds: Array.isArray(raw.sessionEvidence.sessionIds) ? raw.sessionEvidence.sessionIds : [],
+          }
+        : null,
     deadline: typeof raw.deadline === 'string' ? raw.deadline : null,
     status: raw.status,
     timesClaimed: nonNegativeInt(raw.timesClaimed),
@@ -75,6 +86,17 @@ function normalizeHistoryEntry(raw) {
   };
 }
 
+function normalizePurchase(raw) {
+  if (!isObject(raw) || !str(raw.id)) return null;
+  return {
+    id: raw.id,
+    itemId: str(raw.itemId),
+    name: str(raw.name),
+    price: nonNegativeInt(raw.price),
+    purchasedAt: isoOrNull(raw.purchasedAt),
+  };
+}
+
 export function normalizeGameState(raw) {
   if (!isObject(raw)) return createInitialGameState();
 
@@ -87,7 +109,10 @@ export function normalizeGameState(raw) {
   return {
     version: GAME_STATE_VERSION,
     character: normalizeCharacter(raw.character),
+    pendingGold: nonNegativeInt(raw.pendingGold),
     quests,
     rewardHistory: (Array.isArray(raw.rewardHistory) ? raw.rewardHistory : []).map(normalizeHistoryEntry).filter(Boolean),
+    purchaseHistory: (Array.isArray(raw.purchaseHistory) ? raw.purchaseHistory : []).map(normalizePurchase).filter(Boolean),
+    migrations: isObject(raw.migrations) ? { ...raw.migrations } : {},
   };
 }

@@ -7,24 +7,31 @@ import { DEFAULT_BALANCE } from './config';
 import { applyXp } from './progression';
 import { buildCharacter, validateCharacterInput } from './character';
 import {
+  OBJECTIVE_KINDS,
   QUEST_STATUS,
   arePrerequisitesMet,
   buildQuest,
   getClaimError,
   getCompletionError,
+  getLinkedSessions,
+  hasTimedObjectives,
   resetQuestProgress,
   shouldResetRepeatable,
   validateQuestInput,
 } from './quests';
 
-export const GAME_STATE_VERSION = 1;
+export const GAME_STATE_VERSION = 2;
 
 export function createInitialGameState() {
   return {
     version: GAME_STATE_VERSION,
     character: null,
+    // Gold granted before a character exists (e.g. migrated legacy coins); moved to the character on creation.
+    pendingGold: 0,
     quests: [],
     rewardHistory: [],
+    purchaseHistory: [],
+    migrations: {},
   };
 }
 
@@ -77,8 +84,8 @@ export function createCharacter(state, input, ctx) {
   if (state.character) return fail('A character already exists.');
   const errors = validateCharacterInput(input, balance);
   if (errors.length > 0) return fail(errors[0]);
-  const character = buildCharacter(input, { id: generateId(), now });
-  return ok({ ...state, character }, [{ type: 'characterCreated', characterId: character.id }]);
+  const character = { ...buildCharacter(input, { id: generateId(), now }), gold: state.pendingGold };
+  return ok({ ...state, character, pendingGold: 0 }, [{ type: 'characterCreated', characterId: character.id }]);
 }
 
 export function createQuest(state, input, ctx) {
@@ -107,7 +114,9 @@ export function toggleObjective(state, { questId, objectiveId }) {
   const quest = findQuest(state, questId);
   if (!quest) return fail('Quest not found.');
   if (quest.status !== QUEST_STATUS.ACTIVE) return fail('Objectives can only be updated on active quests.');
-  if (!quest.objectives.some((o) => o.id === objectiveId)) return fail('Objective not found.');
+  const objective = quest.objectives.find((o) => o.id === objectiveId);
+  if (!objective) return fail('Objective not found.');
+  if (objective.kind === OBJECTIVE_KINDS.TIME) return fail('Timed objectives are tracked by timer sessions.');
   const next = {
     ...quest,
     objectives: quest.objectives.map((o) => (o.id === objectiveId ? { ...o, done: !o.done } : o)),
@@ -115,14 +124,27 @@ export function toggleObjective(state, { questId, objectiveId }) {
   return ok(replaceQuest(state, next));
 }
 
-export function completeQuest(state, { questId, evidence }, ctx) {
+// `sessions` are the focus-timer records used to verify timed objectives.
+export function completeQuest(state, { questId, evidence, sessions = [] }, ctx) {
   const { now } = resolveContext(ctx);
   const quest = findQuest(state, questId);
   if (!quest) return fail('Quest not found.');
-  const error = getCompletionError(quest, evidence);
+  const error = getCompletionError(quest, evidence, sessions);
   if (error) return fail(error);
   const note = typeof evidence === 'string' && evidence.trim() ? evidence.trim() : null;
-  const next = { ...quest, status: QUEST_STATUS.COMPLETED, evidence: note, completedAt: now.toISOString() };
+  let sessionEvidence = null;
+  if (hasTimedObjectives(quest)) {
+    const linked = getLinkedSessions(quest, sessions);
+    const seconds = linked.reduce((sum, s) => sum + s.durationSec, 0);
+    sessionEvidence = { minutes: Math.floor(seconds / 60), sessionIds: linked.map((s) => s.id) };
+  }
+  const next = {
+    ...quest,
+    status: QUEST_STATUS.COMPLETED,
+    evidence: note,
+    sessionEvidence,
+    completedAt: now.toISOString(),
+  };
   return ok(replaceQuest(state, next), [{ type: 'questCompleted', questId }]);
 }
 
@@ -215,4 +237,29 @@ export function refreshQuests(state, ctx) {
   const { quests, unlocked } = syncLocks(reset);
   if (!changed && unlocked.length === 0 && quests.every((q, i) => q === reset[i])) return ok(state);
   return ok({ ...state, quests }, unlocked.map((id) => ({ type: 'questUnlocked', questId: id })));
+}
+
+// Spends Gold on a user-defined shop reward.
+export function purchaseReward(state, { itemId, name, price }, ctx) {
+  const { balance, now, generateId } = resolveContext(ctx);
+  if (!state.character) return fail('Create a character before buying rewards.');
+  if (!Number.isInteger(price) || price < 1 || price > balance.limits.maxPurchasePrice) {
+    return fail('Item price must be a positive whole number of Gold.');
+  }
+  if (state.character.gold < price) return fail(`Not enough Gold: ${price} needed, you have ${state.character.gold}.`);
+  const entry = {
+    id: generateId(),
+    itemId: String(itemId ?? ''),
+    name: typeof name === 'string' ? name : '',
+    price,
+    purchasedAt: now.toISOString(),
+  };
+  return ok(
+    {
+      ...state,
+      character: { ...state.character, gold: state.character.gold - price },
+      purchaseHistory: [entry, ...state.purchaseHistory].slice(0, balance.limits.purchaseHistorySize),
+    },
+    [{ type: 'goldSpent', itemId: entry.itemId, price }],
+  );
 }

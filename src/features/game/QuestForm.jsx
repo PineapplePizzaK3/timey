@@ -14,6 +14,7 @@ export default function QuestForm({ balance, quests, onSubmit, onCancel }) {
   const [rewards, setRewards] = useState(() => suggestRewards('side', 'normal', balance));
   const [prerequisites, setPrerequisites] = useState([]);
   const [deadline, setDeadline] = useState('');
+  const [focusMinutes, setFocusMinutes] = useState('');
   const [requiresEvidence, setRequiresEvidence] = useState(false);
   const [error, setError] = useState(null);
 
@@ -46,7 +47,10 @@ export default function QuestForm({ balance, quests, onSubmit, onCancel }) {
       category,
       type,
       difficulty,
-      objectives: objectivesText.split('\n'),
+      objectives: [
+        ...objectivesText.split('\n'),
+        ...(focusMinutes === '' ? [] : [{ targetMinutes: Number(focusMinutes) }]),
+      ],
       rewards: {
         xp: rewards.xp === '' ? NaN : rewards.xp,
         gold: rewards.gold === '' ? NaN : rewards.gold,
@@ -108,7 +112,7 @@ export default function QuestForm({ balance, quests, onSubmit, onCancel }) {
       </div>
 
       <label className="game-field">
-        <span>Completion objectives * (one per line)</span>
+        <span>Completion objectives (one per line)</span>
         <textarea
           rows={3}
           value={objectivesText}
@@ -116,6 +120,20 @@ export default function QuestForm({ balance, quests, onSubmit, onCancel }) {
           placeholder={'Concrete, verifiable steps\nOne per line'}
         />
       </label>
+
+      <label className="game-field">
+        <span>Focus time required (minutes, optional)</span>
+        <input
+          type="number"
+          min={1}
+          max={balance.limits.maxObjectiveMinutes}
+          step={1}
+          value={focusMinutes}
+          onChange={(e) => setFocusMinutes(e.target.value)}
+          placeholder="e.g. 60 — verified by focus-timer sessions linked to this quest"
+        />
+      </label>
+      <p className="game-muted small form-hint">Add at least one objective or a focus time.</p>
 
       <label className="game-field">
         <span>Description</span>

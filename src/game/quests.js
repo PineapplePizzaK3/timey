@@ -20,6 +20,13 @@ export const QUEST_STATUS = {
 
 export const REPEATABLE_TYPES = ['daily', 'weekly'];
 
+// A "check" objective is ticked by the player; a "time" objective is met only
+// by focus-timer sessions linked to the quest while it is active.
+export const OBJECTIVE_KINDS = {
+  CHECK: 'check',
+  TIME: 'time',
+};
+
 const REWARD_KEYS = ['xp', 'gold', 'tokens'];
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -54,6 +61,23 @@ export function validateRewards(rewards, balance = DEFAULT_BALANCE) {
   return errors;
 }
 
+// Accepts plain strings (check objectives) or { label?, targetMinutes } (timed objectives).
+function parseObjectiveInputs(raw) {
+  return (Array.isArray(raw) ? raw : [])
+    .map((item) => {
+      if (typeof item === 'string') {
+        const label = item.trim();
+        return label ? { kind: OBJECTIVE_KINDS.CHECK, label } : null;
+      }
+      if (item && typeof item === 'object' && item.targetMinutes !== undefined) {
+        const label = trimmed(item.label) || `Focus for ${item.targetMinutes} min (timer)`;
+        return { kind: OBJECTIVE_KINDS.TIME, label, targetMinutes: item.targetMinutes };
+      }
+      return null;
+    })
+    .filter(Boolean);
+}
+
 export function validateQuestInput(input, { balance = DEFAULT_BALANCE, existingQuests = [] } = {}) {
   const errors = [];
   const { limits } = balance;
@@ -69,11 +93,19 @@ export function validateQuestInput(input, { balance = DEFAULT_BALANCE, existingQ
   if (!QUEST_TYPES.includes(input?.type)) errors.push('Choose a valid quest type.');
   if (!getDifficulties(balance).includes(input?.difficulty)) errors.push('Choose a valid difficulty.');
 
-  const objectives = (Array.isArray(input?.objectives) ? input.objectives : []).map(trimmed).filter(Boolean);
+  const objectives = parseObjectiveInputs(input?.objectives);
   if (objectives.length === 0) errors.push('Add at least one completion objective.');
   if (objectives.length > limits.maxObjectives) errors.push(`A quest can have at most ${limits.maxObjectives} objectives.`);
-  if (objectives.some((o) => o.length > limits.maxObjectiveLength)) {
+  if (objectives.some((o) => o.label.length > limits.maxObjectiveLength)) {
     errors.push(`Objectives must be at most ${limits.maxObjectiveLength} characters.`);
+  }
+  if (
+    objectives.some(
+      (o) => o.kind === OBJECTIVE_KINDS.TIME &&
+        (!Number.isInteger(o.targetMinutes) || o.targetMinutes < 1 || o.targetMinutes > limits.maxObjectiveMinutes),
+    )
+  ) {
+    errors.push(`Timed objectives need a whole number of minutes between 1 and ${limits.maxObjectiveMinutes}.`);
   }
 
   if (input?.rewards !== undefined) errors.push(...validateRewards(input.rewards, balance));
@@ -109,12 +141,10 @@ export function buildQuest(input, { balance = DEFAULT_BALANCE, existingQuests = 
     rewards: { xp: rewards.xp, gold: rewards.gold, tokens: rewards.tokens },
     relatedSkills: Array.isArray(input.relatedSkills) ? input.relatedSkills.map(trimmed).filter(Boolean) : [],
     prerequisites: Array.isArray(input.prerequisites) ? [...new Set(input.prerequisites)] : [],
-    objectives: input.objectives
-      .map(trimmed)
-      .filter(Boolean)
-      .map((label) => ({ id: generateId(), label, done: false })),
+    objectives: parseObjectiveInputs(input.objectives).map((o) => ({ id: generateId(), ...o, done: false })),
     requiresEvidence: Boolean(input.requiresEvidence),
     evidence: null,
+    sessionEvidence: null,
     deadline: input.deadline || null,
     status: QUEST_STATUS.AVAILABLE,
     timesClaimed: 0,
@@ -128,15 +158,47 @@ export function buildQuest(input, { balance = DEFAULT_BALANCE, existingQuests = 
   return quest;
 }
 
-export function getQuestProgress(quest) {
-  const total = quest.objectives.length;
-  const done = quest.objectives.filter((o) => o.done).length;
-  return { done, total, ratio: total === 0 ? 0 : done / total };
+export const hasTimedObjectives = (quest) => quest.objectives.some((o) => o.kind === OBJECTIVE_KINDS.TIME);
+
+/**
+ * Timer sessions that count toward a quest: explicitly linked to it and
+ * finished after the quest was (last) activated. Sessions are the app's
+ * records: { id, questId, endTime (ISO), durationSec }.
+ */
+export function getLinkedSessions(quest, sessions = []) {
+  if (!quest.activatedAt) return [];
+  return sessions.filter(
+    (s) =>
+      s && s.questId === quest.id && typeof s.endTime === 'string' && s.endTime >= quest.activatedAt &&
+      Number.isFinite(s.durationSec) && s.durationSec > 0,
+  );
 }
 
-export function getCompletionError(quest, evidence) {
+// Completed quests keep the minutes recorded at completion; active ones are computed live.
+export function getQuestFocusMinutes(quest, sessions = []) {
+  if (quest.sessionEvidence) return quest.sessionEvidence.minutes;
+  const seconds = getLinkedSessions(quest, sessions).reduce((sum, s) => sum + s.durationSec, 0);
+  return Math.floor(seconds / 60);
+}
+
+export function isObjectiveMet(objective, focusMinutes) {
+  return objective.kind === OBJECTIVE_KINDS.TIME ? focusMinutes >= objective.targetMinutes : objective.done;
+}
+
+export function getQuestProgress(quest, sessions = []) {
+  const minutes = getQuestFocusMinutes(quest, sessions);
+  const total = quest.objectives.length;
+  const done = quest.objectives.filter((o) => isObjectiveMet(o, minutes)).length;
+  return { done, total, ratio: total === 0 ? 0 : done / total, focusMinutes: minutes };
+}
+
+export function getCompletionError(quest, evidence, sessions = []) {
   if (quest.status !== QUEST_STATUS.ACTIVE) return 'Only active quests can be completed.';
-  if (quest.objectives.some((o) => !o.done)) return 'Finish every objective before completing the quest.';
+  const minutes = getQuestFocusMinutes(quest, sessions);
+  if (quest.objectives.some((o) => o.kind === OBJECTIVE_KINDS.TIME && !isObjectiveMet(o, minutes))) {
+    return 'Track the required focus time with the timer before completing the quest.';
+  }
+  if (quest.objectives.some((o) => !isObjectiveMet(o, minutes))) return 'Finish every objective before completing the quest.';
   if (quest.requiresEvidence && !trimmed(evidence)) return 'This quest requires evidence of completion.';
   return null;
 }
@@ -178,6 +240,7 @@ export function resetQuestProgress(quest, status) {
     status,
     objectives: quest.objectives.map((o) => ({ ...o, done: false })),
     evidence: null,
+    sessionEvidence: null,
     activatedAt: null,
     completedAt: null,
     claimedAt: status === QUEST_STATUS.CLAIMED ? quest.claimedAt : null,

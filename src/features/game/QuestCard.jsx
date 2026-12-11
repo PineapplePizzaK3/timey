@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { QUEST_STATUS, QUEST_TYPE_LABELS, getQuestProgress, isOverdue } from '../../game';
+import { OBJECTIVE_KINDS, QUEST_STATUS, QUEST_TYPE_LABELS, getQuestProgress, hasTimedObjectives, isOverdue } from '../../game';
 
 const STATUS_LABELS = {
   locked: 'Locked',
@@ -9,10 +9,12 @@ const STATUS_LABELS = {
   claimed: 'Claimed',
 };
 
-export default function QuestCard({ quest, quests, onAction }) {
+export default function QuestCard({ quest, quests, sessions = [], timer, onAction }) {
   const [evidence, setEvidence] = useState('');
-  const progress = getQuestProgress(quest);
+  const progress = getQuestProgress(quest, sessions);
   const isActive = quest.status === QUEST_STATUS.ACTIVE;
+  const timed = hasTimedObjectives(quest);
+  const isTracked = Boolean(timer && timer.questId === quest.id);
   const canComplete = isActive && progress.done === progress.total && (!quest.requiresEvidence || evidence.trim());
   const prerequisiteTitles = quest.prerequisites
     .map((id) => quests.find((q) => q.id === id))
@@ -45,19 +47,30 @@ export default function QuestCard({ quest, quests, onAction }) {
       {quest.lore && <p className="quest-lore">{quest.lore}</p>}
 
       <ul className="quest-objectives">
-        {quest.objectives.map((o) => (
-          <li key={o.id}>
-            <label className={o.done ? 'done' : ''}>
-              <input
-                type="checkbox"
-                checked={o.done}
-                disabled={!isActive}
-                onChange={() => onAction('toggleObjective', { questId: quest.id, objectiveId: o.id })}
-              />
-              {o.label}
-            </label>
-          </li>
-        ))}
+        {quest.objectives.map((o) =>
+          o.kind === OBJECTIVE_KINDS.TIME ? (
+            <li key={o.id} className="timed-objective">
+              <span className={progress.focusMinutes >= o.targetMinutes ? 'done' : ''}>
+                <span aria-hidden="true">⏱</span> {o.label}
+              </span>
+              <span className="timed-objective-progress" data-testid={`focus-${o.id}`}>
+                {Math.min(progress.focusMinutes, o.targetMinutes)} / {o.targetMinutes} min
+              </span>
+            </li>
+          ) : (
+            <li key={o.id}>
+              <label className={o.done ? 'done' : ''}>
+                <input
+                  type="checkbox"
+                  checked={o.done}
+                  disabled={!isActive}
+                  onChange={() => onAction('toggleObjective', { questId: quest.id, objectiveId: o.id })}
+                />
+                {o.label}
+              </label>
+            </li>
+          ),
+        )}
       </ul>
 
       <div className="quest-progress" aria-label={`Progress ${progress.done} of ${progress.total}`}>
@@ -86,7 +99,23 @@ export default function QuestCard({ quest, quests, onAction }) {
         </label>
       )}
 
+      {timed && isActive && (
+        <p className="game-muted small">
+          {isTracked
+            ? timer.isRunning
+              ? 'The focus timer is tracking this quest. Stop it to record the session.'
+              : 'The focus timer is linked to this quest. Press play to start a session.'
+            : 'Only timer sessions linked to this quest count toward focus time.'}
+        </p>
+      )}
+
       {quest.evidence && !isActive && <p className="game-muted small">Evidence: {quest.evidence}</p>}
+      {quest.sessionEvidence && (
+        <p className="game-muted small">
+          Verified focus: {quest.sessionEvidence.minutes} min across {quest.sessionEvidence.sessionIds.length} timer session
+          {quest.sessionEvidence.sessionIds.length === 1 ? '' : 's'}
+        </p>
+      )}
 
       {quest.status === QUEST_STATUS.CLAIMED && (quest.type === 'daily' || quest.type === 'weekly') && (
         <p className="game-muted small">Available again {quest.type === 'daily' ? 'tomorrow' : 'next week'}.</p>
@@ -96,6 +125,11 @@ export default function QuestCard({ quest, quests, onAction }) {
         {quest.status === QUEST_STATUS.AVAILABLE && (
           <button type="button" className="game-btn primary" onClick={() => onAction('activate', { questId: quest.id })}>
             Accept quest
+          </button>
+        )}
+        {isActive && timed && timer && !isTracked && (
+          <button type="button" className="game-btn" onClick={() => onAction('track', { questId: quest.id })}>
+            Track with timer
           </button>
         )}
         {isActive && (

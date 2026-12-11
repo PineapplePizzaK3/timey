@@ -5468,3 +5468,58 @@ body, html, #root {
     flex-wrap: wrap;
   }
 }
+
+.migration-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: #2a2240;
+  color: #f4ead5;
+  border-bottom: 2px solid #d8b25a;
+  font-weight: 600;
+}
+.migration-notice button {
+  background: transparent;
+  border: none;
+  color: #b9b0c9;
+  padding: 2px 8px;
+}
+
+.header-character {
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+}
+.header-character p { margin: 0; }
+.header-create-character {
+  background: #2f5d3a;
+  color: #f4ead5;
+  border: 2px solid #0e1024;
+  border-radius: 0;
+  padding: 6px 10px;
+  font-weight: 700;
+}
+.currency.tokens .currency-amount { color: #7ec8e3; }
+
+.timer-quest {
+  max-width: 220px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #7ec8e3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.shop-balance {
+  font-size: 1.1rem;
+}
+.shop-balance strong { color: #fbbf24; }
+
+.shop-item-purchase-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

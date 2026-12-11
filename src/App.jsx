@@ -2,6 +2,16 @@ import React, { useState, useEffect, useRef } from 'react';
 import './App.css';
 import { initPortableStorage, userData, appState, boards as boardsStorage, sessions as sessionsStorage, shop as shopStorage, labels as labelsStorage, game as gameStorage } from './utils/storage';
 import GamePage from './features/game/GamePage';
+import { useGameState } from './features/game/useGameState';
+import {
+  DEFAULT_LEGACY_GEM_RATE,
+  QUEST_STATUS,
+  getClassInfo,
+  getLevelProgress,
+  migrateShopItems,
+  purchaseReward,
+} from './game';
+import { GOAL_SETTINGS_VERSION, DEFAULT_GOALS, getTimeGoalProgress, migrateGoalSettings } from './utils/goals';
 
 // Toolbar icons
 import homeIcon from './imgs/icons/home.png';
@@ -19,6 +29,8 @@ import stopIcon from './imgs/icons/stop.png';
 import defaultAvatar from './imgs/avatar/avatar.png';
 
 function App() {
+  const game = useGameState();
+  const character = game.state?.character ?? null;
   const [dataLoaded, setDataLoaded] = useState(false);
   const [resetCompleted, setResetCompleted] = useState(false);
 
@@ -37,7 +49,7 @@ function App() {
         if (savedUsername) {
           setUsername(savedUsername);
       }
-      } catch (error) {
+      } catch {
         // Failed to load username
       }
 
@@ -74,7 +86,7 @@ function App() {
             setTasks(savedBoardData.tasks);
           }
         }
-      } catch (error) {
+      } catch {
         // Failed to load board data
       }
 
@@ -86,21 +98,17 @@ function App() {
         if (savedProjects && Array.isArray(savedProjects)) {
           setProjects(savedProjects);
         }
-      } catch (error) {
+      } catch {
         // Failed to load projects
       }
 
       // Load user profile data
       try {
         const userProfileData = await userData.get('userProfile');
-        if (userProfileData && typeof userProfileData === 'object') {
-          if (userProfileData.level !== undefined) setLevel(userProfileData.level);
-          if (userProfileData.xp !== undefined) setXp(userProfileData.xp);
-          if (userProfileData.coins !== undefined) setCoins(userProfileData.coins);
-          if (userProfileData.gems !== undefined) setGems(userProfileData.gems);
-          if (userProfileData.avatarImage) setAvatarImage(userProfileData.avatarImage);
+        if (userProfileData && typeof userProfileData === 'object' && userProfileData.avatarImage) {
+          setAvatarImage(userProfileData.avatarImage);
         }
-      } catch (error) {
+      } catch {
         // Failed to load user profile data
       }
 
@@ -110,65 +118,30 @@ function App() {
         if (appSettingsData && typeof appSettingsData === 'object') {
           if (appSettingsData.currentPage) setCurrentPage(appSettingsData.currentPage);
           if (appSettingsData.activeGoalsTab) setActiveGoalsTab(appSettingsData.activeGoalsTab);
-          if (appSettingsData.activeStatsTab) setActiveStatsTab(appSettingsData.activeStatsTab);
+          if (appSettingsData.activeStatsTab) {
+            setActiveStatsTab(appSettingsData.activeStatsTab === 'streaks' ? 'activity' : appSettingsData.activeStatsTab);
+          }
           if (appSettingsData.statsDateFilter) setStatsDateFilter(appSettingsData.statsDateFilter);
           if (appSettingsData.statsProjectFilter) setStatsProjectFilter(appSettingsData.statsProjectFilter);
         }
-      } catch (error) {
+      } catch {
         // Failed to load app settings
-      }
-
-      // Load gamification settings
-      try {
-        const gamificationData = await userData.get('gamificationSettings');
-        if (gamificationData && typeof gamificationData === 'object') {
-          if (gamificationData.xpPerMinute !== undefined) setXpPerMinute(gamificationData.xpPerMinute);
-          if (gamificationData.coinsPerMinute !== undefined) setCoinsPerMinute(gamificationData.coinsPerMinute);
-          if (gamificationData.xpTaskCompletion !== undefined) setXpTaskCompletion(gamificationData.xpTaskCompletion);
-          if (gamificationData.xpDailyStreak !== undefined) setXpDailyStreak(gamificationData.xpDailyStreak);
-          if (gamificationData.xpProjectCompletion !== undefined) setXpProjectCompletion(gamificationData.xpProjectCompletion);
-          if (gamificationData.coinTaskCompletion !== undefined) setCoinTaskCompletion(gamificationData.coinTaskCompletion);
-          if (gamificationData.coinSessionMilestone !== undefined) setCoinSessionMilestone(gamificationData.coinSessionMilestone);
-          if (gamificationData.coinDailyLogin !== undefined) setCoinDailyLogin(gamificationData.coinDailyLogin);
-          if (gamificationData.coinWeeklyGoal !== undefined) setCoinWeeklyGoal(gamificationData.coinWeeklyGoal);
-          if (gamificationData.coinWeekendMultiplier !== undefined) setCoinWeekendMultiplier(gamificationData.coinWeekendMultiplier);
-          if (gamificationData.coinEveningMultiplier !== undefined) setCoinEveningMultiplier(gamificationData.coinEveningMultiplier);
-          if (gamificationData.coinLongSessionMultiplier !== undefined) setCoinLongSessionMultiplier(gamificationData.coinLongSessionMultiplier);
-        }
-      } catch (error) {
-        // Failed to load gamification settings
       }
 
       // Load goal settings
       try {
         const goalData = await userData.get('goalSettings');
         if (goalData && typeof goalData === 'object') {
-          if (goalData.dailyGoalsEnabled !== undefined) setDailyGoalsEnabled(goalData.dailyGoalsEnabled);
-          if (goalData.weeklyGoalsEnabled !== undefined) setWeeklyGoalsEnabled(goalData.weeklyGoalsEnabled);
-          if (goalData.dailyGoal !== undefined) setDailyGoal(goalData.dailyGoal);
-          if (goalData.dailyGoalType) setDailyGoalType(goalData.dailyGoalType);
-          if (goalData.dailyGoalTimeUnit) setDailyGoalTimeUnit(goalData.dailyGoalTimeUnit);
-          if (goalData.weeklyGoal !== undefined) setWeeklyGoal(goalData.weeklyGoal);
-          if (goalData.weeklyGoalType) setWeeklyGoalType(goalData.weeklyGoalType);
+          const goals = migrateGoalSettings(goalData);
+          setDailyGoalsEnabled(goals.dailyGoalsEnabled);
+          setWeeklyGoalsEnabled(goals.weeklyGoalsEnabled);
+          setDailyGoal(goals.dailyGoal);
+          setDailyGoalTimeUnit(goals.dailyGoalTimeUnit);
+          setWeeklyGoal(goals.weeklyGoal);
+          setWeeklyGoalTimeUnit(goals.weeklyGoalTimeUnit);
         }
-      } catch (error) {
+      } catch {
         // Failed to load goal settings
-      }
-
-      // Load shop settings
-      try {
-        const shopSettingsData = await userData.get('shopSettings');
-        if (shopSettingsData && typeof shopSettingsData === 'object') {
-          if (shopSettingsData.shopDiscountTier1 !== undefined) setShopDiscountTier1(shopSettingsData.shopDiscountTier1);
-          if (shopSettingsData.shopDiscountTier1Percent !== undefined) setShopDiscountTier1Percent(shopSettingsData.shopDiscountTier1Percent);
-          if (shopSettingsData.shopDiscountTier2 !== undefined) setShopDiscountTier2(shopSettingsData.shopDiscountTier2);
-          if (shopSettingsData.shopDiscountTier2Percent !== undefined) setShopDiscountTier2Percent(shopSettingsData.shopDiscountTier2Percent);
-          if (shopSettingsData.shopDiscountTier3 !== undefined) setShopDiscountTier3(shopSettingsData.shopDiscountTier3);
-          if (shopSettingsData.shopDiscountTier3Percent !== undefined) setShopDiscountTier3Percent(shopSettingsData.shopDiscountTier3Percent);
-          if (shopSettingsData.gemsPerCoinExchange !== undefined) setGemsPerCoinExchange(shopSettingsData.gemsPerCoinExchange);
-        }
-      } catch (error) {
-        // Failed to load shop settings
       }
 
       // Load sessions data
@@ -176,10 +149,8 @@ function App() {
         const sessionsData = await sessionsStorage.get('sessionsData');
         if (sessionsData && typeof sessionsData === 'object') {
           if (sessionsData.sessions && Array.isArray(sessionsData.sessions)) setSessions(sessionsData.sessions);
-          if (sessionsData.totalXpEarned !== undefined) setTotalXpEarned(sessionsData.totalXpEarned);
-          if (sessionsData.totalCoinsEarned !== undefined) setTotalCoinsEarned(sessionsData.totalCoinsEarned);
         }
-      } catch (error) {
+      } catch {
         // Failed to load sessions data
       }
 
@@ -193,20 +164,34 @@ function App() {
           const labelsArray = Object.values(savedLabels);
           setAvailableLabels(labelsArray);
         }
-      } catch (error) {
+      } catch {
         // Failed to load labels
       }
 
       // Load shop items
       try {
         const shopItemsData = await shopStorage.get('shopItemsData');
-        if (shopItemsData && typeof shopItemsData === 'object') {
-          if (shopItemsData.shopItems && Array.isArray(shopItemsData.shopItems)) setShopItems(shopItemsData.shopItems);
+        if (shopItemsData && typeof shopItemsData === 'object' && Array.isArray(shopItemsData.shopItems)) {
+          // Prices move to Gold and loot boxes are retired; retired boxes are kept in storage, not deleted.
+          const shopSettings = await userData.get('shopSettings');
+          const { items, retiredLootBoxes } = migrateShopItems(
+            shopItemsData.shopItems,
+            shopSettings?.gemsPerCoinExchange ?? DEFAULT_LEGACY_GEM_RATE
+          );
+          if (retiredLootBoxes.length > 0) {
+            const alreadyRetired = (await shopStorage.get('retiredLootBoxes')) || [];
+            const known = new Set(alreadyRetired.map(item => item.id));
+            await shopStorage.set('retiredLootBoxes', [
+              ...alreadyRetired,
+              ...retiredLootBoxes.filter(item => !known.has(item.id))
+            ]);
+          }
+          setShopItems(items);
         }
-      } catch (error) {
+      } catch {
         // Failed to load shop items
       }
-    }).catch(error => {
+    }).catch(() => {
       // Storage initialization failed
     });
   }, []);
@@ -216,7 +201,6 @@ function App() {
 
   // Basic user data
   const [username, setUsername] = useState('User');
-  const [editingUsername, setEditingUsername] = useState(false);
 
   // Save username when it changes
   useEffect(() => {
@@ -226,54 +210,17 @@ function App() {
       });
     }
   }, [username]);
-  const [level, setLevel] = useState(1);
-  const [xp, setXp] = useState(0);
-  const [coins, setCoins] = useState(0);
-  const [gems, setGems] = useState(0);
 
   // Avatar
   const [avatarImage, setAvatarImage] = useState(defaultAvatar);
 
-  // Gamification settings
-  const [xpPerMinute, setXpPerMinute] = useState(1);
-  const [coinsPerMinute, setCoinsPerMinute] = useState(2);
-  // Goals settings
-  const [dailyGoalsEnabled, setDailyGoalsEnabled] = useState(true);
-  const [weeklyGoalsEnabled, setWeeklyGoalsEnabled] = useState(true);
-  const [dailyGoal, setDailyGoal] = useState(5);
-  const [dailyGoalType, setDailyGoalType] = useState('xp');
-  const [dailyGoalTimeUnit, setDailyGoalTimeUnit] = useState('mins');
-  const [weeklyGoal, setWeeklyGoal] = useState(10);
-  const [weeklyGoalType, setWeeklyGoalType] = useState('xp');
-
-  // XP Multipliers and Bonuses
-  const [xpTaskCompletion, setXpTaskCompletion] = useState(1.5);
-  const [xpDailyStreak, setXpDailyStreak] = useState(1.2);
-  const [xpProjectCompletion, setXpProjectCompletion] = useState(2.0);
-
-  // XP Achievement Thresholds
-  const [xpFocusMasterThreshold, setXpFocusMasterThreshold] = useState(500);
-  const [xpProductivityChampionThreshold, setXpProductivityChampionThreshold] = useState(1000);
-  const [xpConsistencyKingStreak, setXpConsistencyKingStreak] = useState(7);
-
-  // Coin Bonuses
-  const [coinTaskCompletion, setCoinTaskCompletion] = useState(5);
-  const [coinSessionMilestone, setCoinSessionMilestone] = useState(10);
-  const [coinDailyLogin, setCoinDailyLogin] = useState(2);
-  const [coinWeeklyGoal, setCoinWeeklyGoal] = useState(50);
-
-  // Coin Multipliers
-  const [coinWeekendMultiplier, setCoinWeekendMultiplier] = useState(1.5);
-  const [coinEveningMultiplier, setCoinEveningMultiplier] = useState(1.3);
-  const [coinLongSessionMultiplier, setCoinLongSessionMultiplier] = useState(1.2);
-
-  // Shop Discounts
-  const [shopDiscountTier1, setShopDiscountTier1] = useState(500);
-  const [shopDiscountTier1Percent, setShopDiscountTier1Percent] = useState(10);
-  const [shopDiscountTier2, setShopDiscountTier2] = useState(1000);
-  const [shopDiscountTier2Percent, setShopDiscountTier2Percent] = useState(20);
-  const [shopDiscountTier3, setShopDiscountTier3] = useState(2000);
-  const [shopDiscountTier3Percent, setShopDiscountTier3Percent] = useState(30);
+  // Focus-time goals (measured from timer sessions)
+  const [dailyGoalsEnabled, setDailyGoalsEnabled] = useState(DEFAULT_GOALS.dailyGoalsEnabled);
+  const [weeklyGoalsEnabled, setWeeklyGoalsEnabled] = useState(DEFAULT_GOALS.weeklyGoalsEnabled);
+  const [dailyGoal, setDailyGoal] = useState(DEFAULT_GOALS.dailyGoal);
+  const [dailyGoalTimeUnit, setDailyGoalTimeUnit] = useState(DEFAULT_GOALS.dailyGoalTimeUnit);
+  const [weeklyGoal, setWeeklyGoal] = useState(DEFAULT_GOALS.weeklyGoal);
+  const [weeklyGoalTimeUnit, setWeeklyGoalTimeUnit] = useState(DEFAULT_GOALS.weeklyGoalTimeUnit);
 
   // Session summary modal
   const [showSessionSummary, setShowSessionSummary] = useState(false);
@@ -377,6 +324,7 @@ function App() {
   const [projects, setProjects] = useState([]);
   const [sessionProjectId, setSessionProjectId] = useState('');
   const [sessionDescription, setSessionDescription] = useState('');
+  const [sessionQuestId, setSessionQuestId] = useState('');
 
   // Timer and session functionality
   const [timerElapsedTime, setTimerElapsedTime] = useState(0);
@@ -387,12 +335,6 @@ function App() {
   // Session tracking
   const [sessions, setSessions] = useState([]);
   const [currentSessionStart, setCurrentSessionStart] = useState(null);
-  const [totalXpEarned, setTotalXpEarned] = useState(0);
-  const [totalCoinsEarned, setTotalCoinsEarned] = useState(0);
-
-  // Live earnings during active session
-  const [liveXpEarned, setLiveXpEarned] = useState(0);
-  const [liveCoinsEarned, setLiveCoinsEarned] = useState(0);
 
   // Save boards and tasks when they change (only after data is loaded)
   useEffect(() => {
@@ -438,85 +380,47 @@ function App() {
     });
   }, [availableLabels, dataLoaded]);
 
-  // Save user profile data when it changes
+  // Save user profile data when it changes. Merged so legacy fields (old coins/gems,
+  // kept as the source of the one-time Gold migration) are never dropped by a race.
   useEffect(() => {
     if (!dataLoaded) return;
 
-    const userProfileData = {
-      level,
-      xp,
-      coins,
-      gems,
-      avatarImage
-    };
-
-    userData.set('userProfile', userProfileData).catch(() => {
+    userData.get('userProfile').then(existing => {
+      const base = existing && typeof existing === 'object' ? existing : {};
+      return userData.set('userProfile', { ...base, avatarImage });
+    }).catch(() => {
       // Failed to save user profile
     });
-  }, [level, xp, coins, gems, avatarImage, dataLoaded]);
-
-
-  // Save gamification settings when they change
-  useEffect(() => {
-    if (!dataLoaded) return;
-
-    const gamificationData = {
-      xpPerMinute,
-      coinsPerMinute,
-      xpTaskCompletion,
-      xpDailyStreak,
-      xpProjectCompletion,
-      xpFocusMasterThreshold,
-      xpProductivityChampionThreshold,
-      xpConsistencyKingStreak,
-      coinTaskCompletion,
-      coinSessionMilestone,
-      coinDailyLogin,
-      coinWeeklyGoal,
-      coinWeekendMultiplier,
-      coinEveningMultiplier,
-      coinLongSessionMultiplier
-    };
-
-    userData.set('gamificationSettings', gamificationData).catch(() => {
-      // Failed to save gamification settings
-    });
-  }, [xpPerMinute, coinsPerMinute, xpTaskCompletion, xpDailyStreak, xpProjectCompletion, xpFocusMasterThreshold, xpProductivityChampionThreshold, xpConsistencyKingStreak, coinTaskCompletion, coinSessionMilestone, coinDailyLogin, coinWeeklyGoal, coinWeekendMultiplier, coinEveningMultiplier, coinLongSessionMultiplier, dataLoaded]);
+  }, [avatarImage, dataLoaded]);
 
   // Save goal settings when they change
   useEffect(() => {
     if (!dataLoaded) return;
 
     const goalData = {
+      version: GOAL_SETTINGS_VERSION,
       dailyGoalsEnabled,
       weeklyGoalsEnabled,
       dailyGoal,
-      dailyGoalType,
       dailyGoalTimeUnit,
       weeklyGoal,
-      weeklyGoalType
+      weeklyGoalTimeUnit
     };
 
     userData.set('goalSettings', goalData).catch(() => {
       // Failed to save goal settings
     });
-  }, [dailyGoalsEnabled, weeklyGoalsEnabled, dailyGoal, dailyGoalType, dailyGoalTimeUnit, weeklyGoal, weeklyGoalType, dataLoaded]);
+  }, [dailyGoalsEnabled, weeklyGoalsEnabled, dailyGoal, dailyGoalTimeUnit, weeklyGoal, weeklyGoalTimeUnit, dataLoaded]);
 
 
   // Save sessions data when it changes
   useEffect(() => {
     if (!dataLoaded) return;
 
-    const sessionsData = {
-      sessions,
-      totalXpEarned,
-      totalCoinsEarned
-    };
-
-    sessionsStorage.set('sessionsData', sessionsData).catch(() => {
+    sessionsStorage.set('sessionsData', { sessions }).catch(() => {
       // Failed to save sessions data
     });
-  }, [sessions, totalXpEarned, totalCoinsEarned, dataLoaded]);
+  }, [sessions, dataLoaded]);
 
   // Handle reset completion to ensure inputs work
   useEffect(() => {
@@ -553,47 +457,13 @@ function App() {
     });
   }, [shopItems, dataLoaded]);
 
-  // Gem exchange settings
-  const [gemsPerCoinExchange, setGemsPerCoinExchange] = useState(10);
-  const [showGemPurchaseModal, setShowGemPurchaseModal] = useState(false);
-  const [gemPurchaseAmount, setGemPurchaseAmount] = useState(1);
-  const [showInsufficientFunds, setShowInsufficientFunds] = useState(false);
-
-  // Save shop settings when they change
-  useEffect(() => {
-    if (!dataLoaded) return;
-
-    const shopData = {
-      shopDiscountTier1,
-      shopDiscountTier1Percent,
-      shopDiscountTier2,
-      shopDiscountTier2Percent,
-      shopDiscountTier3,
-      shopDiscountTier3Percent,
-      gemsPerCoinExchange
-    };
-
-    userData.set('shopSettings', shopData).catch(() => {
-      // Failed to save shop settings
-    });
-  }, [shopDiscountTier1, shopDiscountTier1Percent, shopDiscountTier2, shopDiscountTier2Percent, shopDiscountTier3, shopDiscountTier3Percent, gemsPerCoinExchange, dataLoaded]);
-
   // Shop modal states
   const [showAddShopItemModal, setShowAddShopItemModal] = useState(false);
-  const [shopItemModalTab, setShopItemModalTab] = useState('normal');
   const [editingShopItem, setEditingShopItem] = useState(null);
   const [newShopItemName, setNewShopItemName] = useState('');
   const [newShopItemDescription, setNewShopItemDescription] = useState('');
   const [newShopItemPrice, setNewShopItemPrice] = useState('');
-  const [newShopItemCurrency, setNewShopItemCurrency] = useState('coins');
   const [newShopItemIcon, setNewShopItemIcon] = useState('🎁');
-  const [lootBoxName, setLootBoxName] = useState('');
-  const [lootBoxDescription, setLootBoxDescription] = useState('');
-  const [lootBoxPrice, setLootBoxPrice] = useState('');
-  const [lootBoxCurrency, setLootBoxCurrency] = useState('coins');
-  const [lootBoxItems, setLootBoxItems] = useState([
-    { id: 1, name: '', weight: 1, icon: '🎁' }
-  ]);
   const [shopFeedback, setShopFeedback] = useState(null);
 
   // Stats filtering and analytics
@@ -602,15 +472,8 @@ function App() {
   const [statsProjectFilter, setStatsProjectFilter] = useState('all');
   const [customDateRange, setCustomDateRange] = useState({ start: null, end: null });
 
-  // Streak system
-  const [currentStreak, setCurrentStreak] = useState(0);
-  const [longestStreak, setLongestStreak] = useState(0);
-  const [lastActivityDate, setLastActivityDate] = useState(null);
-  const [weeklyStreak, setWeeklyStreak] = useState(0);
-  const [taskCompletionStreak, setTaskCompletionStreak] = useState(0);
+  // Activity calendar (informational only — nothing resets or is lost when a day is missed)
   const [activeDaysPeriod, setActiveDaysPeriod] = useState(7); // 7, 15, or 30 days
-  const [freezes, setFreezes] = useState(0); // Number of freezes available (max 5)
-  const [totalActiveDays, setTotalActiveDays] = useState(0); // Track total active days for freeze calculation
 
   // Save app settings when they change
   useEffect(() => {
@@ -635,138 +498,6 @@ function App() {
     setStatsProjectFilter('all');
     setCustomDateRange({ start: null, end: null });
   };
-
-  // Streak system functions
-  const updateStreaks = () => {
-    const today = new Date().toDateString();
-    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toDateString();
-
-    // Count today's activity
-    const todaySessions = sessions.filter(session => {
-      const sessionDate = new Date(session.startTime).toDateString();
-      return sessionDate === today;
-    });
-
-    const hasTaskActivity = tasks.some(task =>
-      new Date(task.createdAt).toDateString() === today
-    );
-
-    const isActiveToday = todaySessions.length > 0 || hasTaskActivity;
-
-    // Update daily streak with freeze protection
-    let streakBroken = false;
-    if (lastActivityDate === yesterday || lastActivityDate === null) {
-      // Continued streak or first day
-      const newStreak = lastActivityDate === yesterday ? currentStreak + 1 : 1;
-      setCurrentStreak(newStreak);
-      setLongestStreak(Math.max(longestStreak, newStreak));
-
-      // Award freezes every 5 active days
-      if (isActiveToday) {
-        const newTotalActiveDays = totalActiveDays + 1;
-        setTotalActiveDays(newTotalActiveDays);
-
-        // Award 2 freezes every 5 active days
-        if (newTotalActiveDays % 5 === 0) {
-          setFreezes(prev => Math.min(prev + 2, 5)); // Max 5 freezes
-        }
-      }
-    } else if (lastActivityDate !== today) {
-      // Potential streak break - check if we can use a freeze
-      if (freezes > 0 && currentStreak >= 3) { // Only use freeze if streak is 3+ days
-        // Use a freeze to maintain the streak
-        setFreezes(prev => prev - 1);
-        setCurrentStreak(currentStreak); // Keep the streak going
-        streakBroken = false;
-      } else {
-        // Streak broken
-        setCurrentStreak(1);
-        streakBroken = true;
-      }
-
-      // Still count as active day if user was active today (even if streak was saved by freeze)
-      if (isActiveToday && !streakBroken) {
-        const newTotalActiveDays = totalActiveDays + 1;
-        setTotalActiveDays(newTotalActiveDays);
-
-        // Award freezes every 5 active days
-        if (newTotalActiveDays % 5 === 0) {
-          setFreezes(prev => Math.min(prev + 2, 5)); // Max 5 freezes
-        }
-      }
-    }
-
-    // Update weekly streak (check if we have activity this week)
-    const startOfWeek = new Date();
-    startOfWeek.setDate(startOfWeek.getDate() - startOfWeek.getDay());
-    startOfWeek.setHours(0, 0, 0, 0);
-
-    const weekSessions = sessions.filter(session => {
-      const sessionDate = new Date(session.startTime);
-      return sessionDate >= startOfWeek;
-    });
-
-    setWeeklyStreak(weekSessions.length > 0 ? 1 : 0);
-
-    // Update task completion streak (consecutive days with completed tasks)
-    const hasCompletedTasks = todaySessions.some(session =>
-      tasks.some(task => task.columnId === 'col_done' && new Date(task.createdAt).toDateString() === today)
-    );
-
-    if (hasCompletedTasks) {
-      setTaskCompletionStreak(prev => prev + 1);
-    } else {
-      setTaskCompletionStreak(0);
-    }
-
-    setLastActivityDate(today);
-  };
-
-  // Load streak data
-  useEffect(() => {
-    const loadStreakData = async () => {
-      try {
-        const streakData = await appState.get('streakData');
-        if (streakData && typeof streakData === 'object') {
-          if (streakData.currentStreak !== undefined) setCurrentStreak(streakData.currentStreak);
-          if (streakData.longestStreak !== undefined) setLongestStreak(streakData.longestStreak);
-          if (streakData.lastActivityDate) setLastActivityDate(streakData.lastActivityDate);
-          if (streakData.weeklyStreak !== undefined) setWeeklyStreak(streakData.weeklyStreak);
-          if (streakData.taskCompletionStreak !== undefined) setTaskCompletionStreak(streakData.taskCompletionStreak);
-          if (streakData.freezes !== undefined) setFreezes(streakData.freezes);
-          if (streakData.totalActiveDays !== undefined) setTotalActiveDays(streakData.totalActiveDays);
-        }
-      } catch (error) {
-        // Failed to load streak data
-      }
-    };
-
-    loadStreakData();
-  }, []);
-
-  // Save streak data when it changes
-  useEffect(() => {
-    if (!dataLoaded) return;
-
-    const streakData = {
-      currentStreak,
-      longestStreak,
-      lastActivityDate,
-      weeklyStreak,
-      taskCompletionStreak,
-      freezes,
-      totalActiveDays
-    };
-
-    appState.set('streakData', streakData).catch(() => {
-      // Failed to save streak data
-    });
-  }, [currentStreak, longestStreak, lastActivityDate, weeklyStreak, taskCompletionStreak, dataLoaded]);
-
-  // Update streaks when app is used (on sessions or task completion)
-  useEffect(() => {
-    updateStreaks();
-  }, [sessions.length, tasks.length]);
 
   // Calculate active days for the selected period
   const getActiveDaysData = () => {
@@ -816,16 +547,13 @@ function App() {
           shopStorage.clear(),
           gameStorage.clear()
         ]);
-      } catch (error) {
+      } catch {
         // Error clearing storage
       }
 
       // Reset all state to initial values
+      game.reset();
       setUsername('User');
-      setLevel(1);
-      setXp(0);
-      setCoins(0);
-      setGems(0);
       setAvatarImage(defaultAvatar);
       setBoards([{
         id: 'default',
@@ -846,44 +574,20 @@ function App() {
       setProjects([]);
       setSessionProjectId('');
       setSessionDescription('');
+      setSessionQuestId('');
       setSessions([]);
       setCurrentSessionStart(null);
-      setTotalXpEarned(0);
-      setTotalCoinsEarned(0);
       setShopItems([]);
       setActiveStatsTab('overview');
       setStatsDateFilter('7d');
       setStatsProjectFilter('all');
       setCustomDateRange({ start: null, end: null });
-      setXpPerMinute(1);
-      setCoinsPerMinute(2);
-      setDailyGoalsEnabled(true);
-      setWeeklyGoalsEnabled(true);
-      setDailyGoal(5);
-      setDailyGoalType('xp');
-      setDailyGoalTimeUnit('mins');
-      setWeeklyGoal(10);
-      setWeeklyGoalType('xp');
-      setXpTaskCompletion(1.5);
-      setXpDailyStreak(1.2);
-      setXpProjectCompletion(2.0);
-      setXpFocusMasterThreshold(500);
-      setXpProductivityChampionThreshold(1000);
-      setXpConsistencyKingStreak(7);
-      setCoinTaskCompletion(5);
-      setCoinSessionMilestone(10);
-      setCoinDailyLogin(2);
-      setCoinWeeklyGoal(50);
-      setCoinWeekendMultiplier(1.5);
-      setCoinEveningMultiplier(1.3);
-      setCoinLongSessionMultiplier(1.2);
-      setShopDiscountTier1(500);
-      setShopDiscountTier1Percent(10);
-      setShopDiscountTier2(1000);
-      setShopDiscountTier2Percent(20);
-      setShopDiscountTier3(2000);
-      setShopDiscountTier3Percent(30);
-      setGemsPerCoinExchange(10);
+      setDailyGoalsEnabled(DEFAULT_GOALS.dailyGoalsEnabled);
+      setWeeklyGoalsEnabled(DEFAULT_GOALS.weeklyGoalsEnabled);
+      setDailyGoal(DEFAULT_GOALS.dailyGoal);
+      setDailyGoalTimeUnit(DEFAULT_GOALS.dailyGoalTimeUnit);
+      setWeeklyGoal(DEFAULT_GOALS.weeklyGoal);
+      setWeeklyGoalTimeUnit(DEFAULT_GOALS.weeklyGoalTimeUnit);
 
       // Close any open modals
       setShowCreationModal(false);
@@ -893,28 +597,11 @@ function App() {
       setShowColumnMenu(false);
       setShowSessionSummary(false);
       setLastSessionData(null);
-      setShowGemPurchaseModal(false);
-      setGemPurchaseAmount(1);
-      setShowInsufficientFunds(false);
       setShowAddShopItemModal(false);
-      setShopItemModalTab('normal');
       setNewShopItemName('');
       setNewShopItemDescription('');
       setNewShopItemPrice('');
-      setNewShopItemCurrency('coins');
       setNewShopItemIcon('🎁');
-      setLootBoxName('');
-      setLootBoxDescription('');
-      setLootBoxPrice('');
-      setLootBoxCurrency('coins');
-      setLootBoxItems([
-        {
-          name: '',
-          description: '',
-          weight: 0,
-          reward: { type: 'xp', amount: 0 }
-        }
-      ]);
       setNewTaskText({});
       setShopFeedback(null);
 
@@ -926,19 +613,6 @@ function App() {
       alert('✅ All data has been reset to clean state.');
       }, 200);
     }
-  };
-
-  // XP progress calculation
-  const getXpProgress = () => {
-    const currentTotalXp = xp + (timerIsRunning ? liveXpEarned : 0);
-    const nextLevelTotalXp = getTotalXpForLevel(level + 1); // Total XP needed for next level
-    const percentage = Math.min(100, Math.max(0, (currentTotalXp / nextLevelTotalXp) * 100));
-
-    return {
-      percentage: percentage,
-      currentXp: currentTotalXp,
-      nextLevelXp: nextLevelTotalXp
-    };
   };
 
   // Format goal progress for display
@@ -956,73 +630,11 @@ function App() {
     return `${Math.round(progress.current)}/${progress.target}`;
   };
 
-  // Calculate daily goal progress
-  const getDailyProgress = () => {
-    // Get today's start date (midnight)
-    const now = new Date();
-    const todayStart = new Date(now);
-    todayStart.setHours(0, 0, 0, 0);
+  const getDailyProgress = () =>
+    getTimeGoalProgress(sessions, { period: 'daily', target: dailyGoal, unit: dailyGoalTimeUnit });
 
-    // Filter sessions for today
-    const todaySessions = sessions.filter(session => {
-      const sessionDate = new Date(session.date);
-      return sessionDate >= todayStart;
-    });
-
-    // Calculate progress based on goal type
-    let currentProgress = 0;
-    if (dailyGoalType === 'xp') {
-      currentProgress = todaySessions.reduce((total, session) => total + session.xpEarned, 0);
-    } else if (dailyGoalType === 'coins') {
-      currentProgress = todaySessions.reduce((total, session) => total + session.coinsEarned, 0);
-    } else if (dailyGoalType === 'time') {
-      // Calculate total time in the selected unit (mins or hours)
-      const totalSeconds = todaySessions.reduce((total, session) => total + session.durationSec, 0);
-      if (dailyGoalTimeUnit === 'hours') {
-        currentProgress = totalSeconds / 3600; // Convert to hours
-      } else {
-        currentProgress = totalSeconds / 60; // Convert to minutes
-      }
-    }
-
-    return {
-      current: currentProgress,
-      target: dailyGoal,
-      type: dailyGoalType,
-      timeUnit: dailyGoalType === 'time' ? dailyGoalTimeUnit : null,
-      percentage: Math.min(100, (currentProgress / dailyGoal) * 100)
-    };
-  };
-
-  // Calculate weekly goal progress
-  const getWeeklyProgress = () => {
-    // Get current week's start date (Monday)
-    const now = new Date();
-    const startOfWeek = new Date(now);
-    startOfWeek.setDate(now.getDate() - now.getDay() + 1); // Start of week (Monday)
-    startOfWeek.setHours(0, 0, 0, 0);
-
-    // Filter sessions for current week
-    const weekSessions = sessions.filter(session => {
-      const sessionDate = new Date(session.date);
-      return sessionDate >= startOfWeek;
-    });
-
-    // Calculate total XP or coins earned this week
-    let currentProgress = 0;
-    if (weeklyGoalType === 'xp') {
-      currentProgress = weekSessions.reduce((total, session) => total + session.xpEarned, 0);
-    } else if (weeklyGoalType === 'coins') {
-      currentProgress = weekSessions.reduce((total, session) => total + session.coinsEarned, 0);
-    }
-
-    return {
-      current: currentProgress,
-      target: weeklyGoal,
-      type: weeklyGoalType,
-      percentage: Math.min(100, (currentProgress / weeklyGoal) * 100)
-    };
-  };
+  const getWeeklyProgress = () =>
+    getTimeGoalProgress(sessions, { period: 'weekly', target: weeklyGoal, unit: weeklyGoalTimeUnit });
 
   // Scroll to weekly goals settings
   const scrollToWeeklyGoals = () => {
@@ -1287,7 +899,7 @@ function App() {
 
   // Close context menu when clicking elsewhere
   useEffect(() => {
-    const handleClickOutside = (e) => {
+    const handleClickOutside = () => {
       if (contextMenuBoard) {
         setContextMenuBoard(null);
       }
@@ -1361,7 +973,7 @@ function App() {
     if (!creationInput.trim()) return;
 
     switch (creationModalTab) {
-      case 'board':
+      case 'board': {
         // Generate unique column IDs for the new board
         const newBoard = {
           id: `board_${Date.now()}`,
@@ -1375,16 +987,18 @@ function App() {
         setBoards(prev => [...prev, newBoard]);
         setCurrentBoardId(newBoard.id);
         break;
+      }
 
-      case 'project':
+      case 'project': {
         const newProject = {
           id: `project_${Date.now()}`,
           name: creationInput.trim()
         };
         setProjects(prev => [...prev, newProject]);
         break;
+      }
 
-      case 'column':
+      case 'column': {
         const newColumn = {
           id: `col_${Date.now()}`,
           title: creationInput.trim()
@@ -1397,6 +1011,7 @@ function App() {
             : board
         ));
         break;
+      }
     }
 
     setShowCreationModal(false);
@@ -1594,49 +1209,29 @@ function App() {
     }
   };
 
-  // Session and timer functions
-  const calculateEarnings = (durationMs) => {
-    const minutes = Math.floor(durationMs / (1000 * 60));
-    const xpEarned = minutes * 1; // 1 XP per minute
-    const coinsEarned = minutes * 2; // 2 coins per minute
-    return { xpEarned, coinsEarned };
-  };
-
+  // Session and timer functions. Sessions record focus time only; they earn
+  // nothing by themselves and count as evidence for timed quest objectives.
   const recordSession = (durationMs) => {
     if (durationMs < 1000) return; // Don't record sessions shorter than 1 second
-
-    const { xpEarned, coinsEarned } = calculateEarnings(durationMs);
 
     const newSession = {
       id: Date.now(),
       startTime: currentSessionStart,
       endTime: new Date().toISOString(),
       durationSec: Math.floor(durationMs / 1000),
-      xpEarned,
-      coinsEarned,
       projectId: sessionProjectId || null,
+      questId: sessionQuestId || null,
       description: sessionDescription || null,
       taskMovements: sessionTaskMovements
     };
 
     setSessions(prev => [newSession, ...prev]);
-    setTotalXpEarned(prev => prev + xpEarned);
-    setTotalCoinsEarned(prev => prev + coinsEarned);
-    setXp(prev => prev + xpEarned);
-    setCoins(prev => prev + coinsEarned);
 
     // Store session data for summary modal
     setLastSessionData(newSession);
 
     // Reset task movements for next session
     setSessionTaskMovements([]);
-
-    // Update level based on total XP
-    const newTotalXp = xp + xpEarned;
-    const newLevel = Math.floor(newTotalXp / 100) + 1;
-    if (newLevel > level) {
-      setLevel(newLevel);
-    }
   };
 
   const startTimer = () => {
@@ -1647,9 +1242,6 @@ function App() {
 
     if (!currentSessionStart) {
       setCurrentSessionStart(new Date().toISOString());
-      // Reset live earnings when starting a new session
-      setLiveXpEarned(0);
-      setLiveCoinsEarned(0);
     }
 
     const startTime = Date.now() - timerElapsedTime;
@@ -1659,13 +1251,6 @@ function App() {
 
       const elapsed = Date.now() - startTime;
       setTimerElapsedTime(elapsed);
-
-      // Calculate live earnings in real-time
-      const minutes = Math.floor(elapsed / (1000 * 60));
-      const currentLiveXp = minutes * xpPerMinute;
-      const currentLiveCoins = minutes * coinsPerMinute;
-      setLiveXpEarned(currentLiveXp);
-      setLiveCoinsEarned(currentLiveCoins);
 
       const animationId = requestAnimationFrame(animate);
       setTimerAnimationId(animationId);
@@ -1681,7 +1266,6 @@ function App() {
       cancelAnimationFrame(timerAnimationId);
       setTimerAnimationId(null);
     }
-    // Keep live earnings when paused so user can see what they've earned so far
   };
 
   const resetTimer = () => {
@@ -1701,9 +1285,16 @@ function App() {
     }
     setTimerElapsedTime(0);
     setCurrentSessionStart(null);
-    setLiveXpEarned(0);
-    setLiveCoinsEarned(0);
   };
+
+  // Links the focus timer to a quest (from the Quests page) and starts it if idle.
+  const trackQuestWithTimer = (questId) => {
+    setSessionQuestId(questId);
+    if (!timerIsRunning) startTimer();
+  };
+
+  const activeQuests = (game.state?.quests ?? []).filter(q => q.status === QUEST_STATUS.ACTIVE);
+  const getQuestTitle = (questId) => game.state?.quests.find(q => q.id === questId)?.title ?? null;
 
   const formatTime = (milliseconds) => {
     const totalSeconds = Math.floor(milliseconds / 1000);
@@ -1741,81 +1332,24 @@ function App() {
     setLastSessionData(null);
   };
 
-  // Shop and loot box functions
-  const openLootBox = (lootBox) => {
-    // Ask for confirmation
-    const confirmed = window.confirm(`Open "${lootBox.name}" for ${lootBox.price} ${lootBox.currency === 'coins' ? 'coins' : 'gems'}?`);
-    if (!confirmed) return;
-
-    // Check if user has enough currency
-    const hasEnough = lootBox.currency === 'coins'
-      ? coins >= lootBox.price
-      : gems >= lootBox.price;
-
-    if (!hasEnough) {
-      setShopFeedback({ type: 'error', text: `Not enough ${lootBox.currency}!` });
-      return;
-    }
-
-    // Deduct currency
-    if (lootBox.currency === 'coins') {
-      setCoins(prev => prev - lootBox.price);
-    } else {
-      setGems(prev => prev - lootBox.price);
-    }
-
-    // Calculate total weight for weighted random selection
-    const totalWeight = lootBox.items.reduce((sum, item) => sum + item.weight, 0);
-    let random = Math.random() * totalWeight;
-
-    // Select item based on weights
-    let selectedItem = lootBox.items[0];
-    for (const item of lootBox.items) {
-      random -= item.weight;
-      if (random <= 0) {
-        selectedItem = item;
-            break;
-          }
-        }
-
-    // Apply reward
-    if (selectedItem.reward.type === 'xp') {
-      setXp(prev => prev + selectedItem.reward.amount);
-      setTotalXpEarned(prev => prev + selectedItem.reward.amount);
-    } else if (selectedItem.reward.type === 'coins') {
-      setCoins(prev => prev + selectedItem.reward.amount);
-      setTotalCoinsEarned(prev => prev + selectedItem.reward.amount);
-    } else if (selectedItem.reward.type === 'gems') {
-      setGems(prev => prev + selectedItem.reward.amount);
-    }
-
-    setShopFeedback({
-      type: 'success',
-      text: `You got: ${selectedItem.icon} ${selectedItem.name}!`
-    });
+  // Shop: user-defined rewards bought with Gold earned from quests
+  const resetShopItemForm = () => {
+    setNewShopItemName('');
+    setNewShopItemDescription('');
+    setNewShopItemPrice('');
+    setNewShopItemIcon('🎁');
+    setEditingShopItem(null);
+    setShowAddShopItemModal(false);
   };
 
-  // Purchase regular shop item
   const purchaseItem = (item) => {
-    // Ask for confirmation
-    const confirmed = window.confirm(`Purchase "${item.name}" for ${item.price} ${item.currency === 'coins' ? 'coins' : 'gems'}?`);
+    const confirmed = window.confirm(`Purchase "${item.name}" for ${item.price} Gold?`);
     if (!confirmed) return;
 
-    // Check if user has enough currency
-    const hasEnough = item.currency === 'coins'
-      ? coins >= item.price
-      : gems >= item.price;
-
-    if (!hasEnough) {
-      setShopFeedback({ type: 'error', text: `Not enough ${item.currency}!` });
+    const result = game.run(purchaseReward, { itemId: item.id, name: item.name, price: item.price });
+    if (!result.ok) {
+      setShopFeedback({ type: 'error', text: result.error });
       return;
-    }
-
-    // Deduct currency
-    if (item.currency === 'coins') {
-      setCoins(prev => prev - item.price);
-    } else {
-      setGems(prev => prev - item.price);
     }
 
     setShopFeedback({
@@ -1824,87 +1358,36 @@ function App() {
     });
   };
 
-  const addLootBoxItem = () => {
-    const newId = Math.max(...lootBoxItems.map(item => item.id), 0) + 1;
-    setLootBoxItems(prev => [...prev, { id: newId, name: '', weight: 1, icon: '🎁' }]);
-  };
-
-  const removeLootBoxItem = (id) => {
-    if (lootBoxItems.length > 1) {
-      setLootBoxItems(prev => prev.filter(item => item.id !== id));
-    }
-  };
-
-  const updateLootBoxItem = (id, field, value) => {
-    setLootBoxItems(prev => prev.map(item =>
-      item.id === id ? { ...item, [field]: value } : item
-    ));
-  };
-
+  // Creates a new item or saves the one being edited
   const createShopItem = () => {
+    const price = parseInt(newShopItemPrice, 10);
+    if (!newShopItemName.trim() || !Number.isInteger(price) || price < 1) {
+      setShopFeedback({ type: 'error', text: 'Please enter a name and a price of at least 1 Gold.' });
+      return;
+    }
+
+    const fields = {
+      name: newShopItemName.trim(),
+      description: newShopItemDescription.trim(),
+      price,
+      currency: 'gold',
+      icon: newShopItemIcon,
+      type: 'normal'
+    };
+
     if (editingShopItem) {
-      saveEditedShopItem();
-      return;
-    }
-
-    if (shopItemModalTab === 'normal') {
-      if (!newShopItemName.trim() || !newShopItemPrice) {
-        setShopFeedback({ type: 'error', text: 'Please fill in all required fields.' });
-      return;
-    }
-
-      const newItem = {
-        id: `item_${Date.now()}`,
-        name: newShopItemName.trim(),
-        description: newShopItemDescription.trim(),
-        price: parseInt(newShopItemPrice),
-        currency: newShopItemCurrency,
-        icon: newShopItemIcon,
-        type: 'normal'
-      };
-
-      setShopItems(prev => [...prev, newItem]);
-      setShopFeedback({ type: 'success', text: 'Item created successfully!' });
+      setShopItems(prev => prev.map(item =>
+        item.id === editingShopItem.id ? { ...editingShopItem, ...fields } : item
+      ));
+      setShopFeedback({ type: 'success', text: 'Item updated successfully!' });
     } else {
-      if (!lootBoxName.trim() || !lootBoxPrice || lootBoxItems.some(item => !item.name.trim())) {
-        setShopFeedback({ type: 'error', text: 'Please fill in all required fields.' });
-        return;
-      }
-
-      const newLootBox = {
-        id: `lootbox_${Date.now()}`,
-        name: lootBoxName.trim(),
-        description: lootBoxDescription.trim(),
-        price: parseInt(lootBoxPrice),
-        currency: lootBoxCurrency,
-        icon: '🎁',
-        type: 'lootbox',
-        items: lootBoxItems.map(item => ({
-          name: item.name,
-          icon: item.icon,
-          weight: item.weight,
-          reward: { type: 'xp', amount: 10 } // Default reward - could be made configurable
-        }))
-      };
-
-      setShopItems(prev => [...prev, newLootBox]);
-      setShopFeedback({ type: 'success', text: 'Loot box created successfully!' });
+      setShopItems(prev => [...prev, { id: `item_${Date.now()}`, ...fields }]);
+      setShopFeedback({ type: 'success', text: 'Item created successfully!' });
     }
 
-    // Reset form
-    setNewShopItemName('');
-    setNewShopItemDescription('');
-    setNewShopItemPrice('');
-    setNewShopItemIcon('🎁');
-    setLootBoxName('');
-    setLootBoxDescription('');
-    setLootBoxPrice('');
-    setLootBoxItems([{ id: 1, name: '', weight: 1, icon: '🎁' }]);
-    setEditingShopItem(null);
-    setShowAddShopItemModal(false);
+    resetShopItemForm();
   };
 
-  // Remove shop item
   const removeShopItem = (itemId) => {
     if (window.confirm('Are you sure you want to delete this shop item? This action cannot be undone.')) {
       setShopItems(prev => prev.filter(item => item.id !== itemId));
@@ -1912,91 +1395,13 @@ function App() {
     }
   };
 
-  // Edit shop item - populate modal with existing data
   const editShopItem = (item) => {
-    if (item.type === 'lootbox') {
-      setShopItemModalTab('lootbox');
-      setLootBoxName(item.name);
-      setLootBoxDescription(item.description);
-      setLootBoxPrice(item.price);
-      setLootBoxCurrency(item.currency);
-      setLootBoxItems(item.items || []);
-    } else {
-      setShopItemModalTab('normal');
-      setNewShopItemName(item.name);
-      setNewShopItemDescription(item.description);
-      setNewShopItemPrice(item.price);
-      setNewShopItemCurrency(item.currency);
-      setNewShopItemIcon(item.icon);
-    }
+    setNewShopItemName(item.name);
+    setNewShopItemDescription(item.description);
+    setNewShopItemPrice(item.price);
+    setNewShopItemIcon(item.icon);
     setEditingShopItem(item);
     setShowAddShopItemModal(true);
-  };
-
-  // Save edited shop item
-  const saveEditedShopItem = () => {
-    if (!editingShopItem) return;
-
-    if (shopItemModalTab === 'normal') {
-      if (!newShopItemName.trim() || !newShopItemPrice) {
-        setShopFeedback({ type: 'error', text: 'Please fill in all required fields.' });
-        return;
-      }
-
-      const updatedItem = {
-        ...editingShopItem,
-        name: newShopItemName.trim(),
-        description: newShopItemDescription.trim(),
-        price: parseInt(newShopItemPrice),
-        currency: newShopItemCurrency,
-        icon: newShopItemIcon,
-        type: 'normal'
-      };
-
-      setShopItems(prev => prev.map(item =>
-        item.id === editingShopItem.id ? updatedItem : item
-      ));
-      setShopFeedback({ type: 'success', text: 'Item updated successfully!' });
-    } else {
-      if (!lootBoxName.trim() || !lootBoxPrice || lootBoxItems.some(item => !item.name.trim())) {
-        setShopFeedback({ type: 'error', text: 'Please fill in all required fields.' });
-        return;
-      }
-
-      const updatedLootBox = {
-        ...editingShopItem,
-        name: lootBoxName.trim(),
-        description: lootBoxDescription.trim(),
-        price: parseInt(lootBoxPrice),
-        currency: lootBoxCurrency,
-        icon: '🎁',
-        type: 'lootbox',
-        items: lootBoxItems.map(item => ({
-          id: item.id,
-          name: item.name.trim(),
-          weight: item.weight,
-          icon: item.icon,
-          reward: item.reward || { type: 'xp', amount: 10 }
-        }))
-      };
-
-      setShopItems(prev => prev.map(item =>
-        item.id === editingShopItem.id ? updatedLootBox : item
-      ));
-      setShopFeedback({ type: 'success', text: 'Loot box updated successfully!' });
-    }
-
-    // Reset form and close modal
-    setNewShopItemName('');
-    setNewShopItemDescription('');
-    setNewShopItemPrice('');
-    setNewShopItemIcon('🎁');
-    setLootBoxName('');
-    setLootBoxDescription('');
-    setLootBoxPrice('');
-    setLootBoxItems([{ id: 1, name: '', weight: 1, icon: '🎁' }]);
-    setEditingShopItem(null);
-    setShowAddShopItemModal(false);
   };
 
   // Analytics and filtering functions
@@ -2056,8 +1461,7 @@ function App() {
       days.push({
         date: dateStr,
         minutes: totalMinutes,
-        sessions: daySessions.length,
-        xpEarned: daySessions.reduce((sum, session) => sum + session.xpEarned, 0)
+        sessions: daySessions.length
       });
     }
 
@@ -2070,8 +1474,7 @@ function App() {
       return {
       totalSessions: filteredSessions.length,
       totalTime: filteredSessions.reduce((sum, s) => sum + s.durationSec, 0),
-      totalXp: filteredSessions.reduce((sum, s) => sum + s.xpEarned, 0),
-      totalCoins: filteredSessions.reduce((sum, s) => sum + s.coinsEarned, 0),
+      questSessions: filteredSessions.filter(s => s.questId).length,
       averageSession: filteredSessions.length > 0
         ? filteredSessions.reduce((sum, s) => sum + s.durationSec, 0) / filteredSessions.length
         : 0,
@@ -2108,11 +1511,10 @@ function App() {
     sessions.forEach(session => {
       const projectId = session.projectId || 'no-project';
       if (!projectStats[projectId]) {
-        projectStats[projectId] = { sessions: 0, time: 0, xp: 0 };
+        projectStats[projectId] = { sessions: 0, time: 0 };
       }
       projectStats[projectId].sessions += 1;
       projectStats[projectId].time += session.durationSec;
-      projectStats[projectId].xp += session.xpEarned;
     });
 
     return Object.entries(projectStats).map(([projectId, stats]) => ({
@@ -2232,14 +1634,9 @@ function App() {
             <div className="timer-display">
               <div className="timer-time">{formatTime(timerElapsedTime)}</div>
             </div>
-            {timerIsRunning && (liveXpEarned > 0 || liveCoinsEarned > 0) && (
-              <div className="live-earnings">
-                <div className="live-earning-item">
-                  <span className="live-xp">+{liveXpEarned} XP</span>
-                </div>
-                <div className="live-earning-item">
-                  <span className="live-coins">+{liveCoinsEarned} coins</span>
-                </div>
+            {sessionQuestId && getQuestTitle(sessionQuestId) && (
+              <div className="timer-quest" title="Sessions recorded now count toward this quest's focus time">
+                ⏱ {getQuestTitle(sessionQuestId)}
               </div>
             )}
             <div className="timer-controls">
@@ -2255,21 +1652,15 @@ function App() {
 
         <div className="avatar-info">
           <div className="currencies">
-            <div className="currency coin">
+            <div className="currency coin" title="Gold — earned by claiming quests">
               <span className="currency-icon">🪙</span>
-              <span className="currency-amount">{coins + (timerIsRunning ? liveCoinsEarned : 0)}</span>
+              <span className="currency-amount" data-testid="header-gold">
+                {character ? character.gold : game.state?.pendingGold ?? 0}
+              </span>
             </div>
-            <div
-              className="currency gem"
-              onClick={() => {
-                setShowGemPurchaseModal(true);
-                setShowInsufficientFunds(false);
-              }}
-              style={{ cursor: 'pointer' }}
-              title="Click to buy gems with coins"
-            >
-              <span className="currency-icon">💎</span>
-              <span className="currency-amount">{gems}</span>
+            <div className="currency tokens" title="Tokens — milestone credits for real-life rewards">
+              <span className="currency-icon">🔷</span>
+              <span className="currency-amount" data-testid="header-tokens">{character ? character.tokens : 0}</span>
             </div>
           {(dailyGoalsEnabled || weeklyGoalsEnabled) && (
             <div
@@ -2281,27 +1672,35 @@ function App() {
               <span className="currency-amount">
                 {dailyGoalsEnabled ? `☀️ ${formatGoalProgress(getDailyProgress())}` : ''}
                 {dailyGoalsEnabled && weeklyGoalsEnabled ? ' | ' : ''}
-                {weeklyGoalsEnabled ? `📊 ${getWeeklyProgress().current}/${getWeeklyProgress().target}` : ''}
+                {weeklyGoalsEnabled ? `📊 ${formatGoalProgress(getWeeklyProgress())}` : ''}
               </span>
             </div>
           )}
               </div>
 
-          <div className="user-details">
-            <p>
-                <strong onDoubleClick={() => setEditingUsername(true)} title="Double-click to edit username">
-                  {username}
-                </strong>
-            </p>
-            <p>Level: {level}</p>
-            <p>XP: {xp + (timerIsRunning ? liveXpEarned : 0)} / {getTotalXpForLevel(level + 1)}</p>
-            <div className="xp-bar">
-              <div
-                className="xp-progress"
-                style={{ width: `${getXpProgress().percentage}%` }}
-              ></div>
+          {character ? (() => {
+            const progress = getLevelProgress(character, game.balance);
+            const classInfo = getClassInfo(character.classId, game.balance);
+            return (
+              <div className="user-details header-character">
+                <p><strong>{character.name}</strong>{classInfo ? ` · ${classInfo.name}` : ''}</p>
+                <p data-testid="header-level">Level: {character.level}</p>
+                <p data-testid="header-xp">XP: {progress.isMaxLevel ? 'MAX' : `${progress.xp} / ${progress.xpToNext}`}</p>
+                <div className="xp-bar">
+                  <div className="xp-progress" style={{ width: `${Math.round(progress.ratio * 100)}%` }}></div>
+                </div>
+              </div>
+            );
+          })() : (
+            <div className="user-details header-character">
+              <p><strong>{username}</strong></p>
+              {game.state && (
+                <button type="button" className="header-create-character" onClick={() => setCurrentPage('quests')}>
+                  Create your character
+                </button>
+              )}
             </div>
-          </div>
+          )}
 
           <div className="avatar" title="Click to change avatar" onClick={handleAvatarClick} style={{ cursor: 'pointer' }}>
             <img src={avatarImage} alt="User avatar" />
@@ -2318,6 +1717,18 @@ function App() {
         </div>
       </div>
 
+      {game.migrationNotice && (
+        <div className="migration-notice" role="status">
+          <span>
+            Your {game.migrationNotice.coins} coins
+            {game.migrationNotice.gems > 0 ? ` and ${game.migrationNotice.gems} gems` : ''} were converted
+            into {game.migrationNotice.gold} Gold.
+            {!character && ' It will be added to your character when you create one.'}
+          </span>
+          <button type="button" onClick={game.dismissMigrationNotice} aria-label="Dismiss">✕</button>
+        </div>
+      )}
+
       {/* KANBAN BOARD PAGE */}
       {currentPage === 'kanban' && (
       <div className="area area3">
@@ -2326,7 +1737,7 @@ function App() {
             <div className="board-selector-area">
               <div className="board-selector">
                 <div className="board-tabs">
-                  {boards.map((board, index) => (
+                  {boards.map((board) => (
                     <div
                       key={board.id}
                       className={`board-tab-container ${dragOverBoardId === board.id ? 'drag-over' : ''}`}
@@ -2417,6 +1828,22 @@ function App() {
               )}
             </div>
           </div>
+
+              <div className="session-input-group">
+                <label htmlFor="session-quest" className="session-label">Quest:</label>
+                <select
+                  id="session-quest"
+                  value={sessionQuestId}
+                  onChange={(e) => setSessionQuestId(e.target.value)}
+                  className="session-project-select"
+                  title="Focus time recorded by the timer counts toward this quest"
+                >
+                  <option value="">No quest</option>
+                  {activeQuests.map(quest => (
+                    <option key={quest.id} value={quest.id}>{quest.title}</option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
         </div>
@@ -3032,10 +2459,10 @@ function App() {
               Sessions
           </button>
           <button
-              className={`stats-tab ${activeStatsTab === 'streaks' ? 'active' : ''}`}
-              onClick={() => setActiveStatsTab('streaks')}
+              className={`stats-tab ${activeStatsTab === 'activity' ? 'active' : ''}`}
+              onClick={() => setActiveStatsTab('activity')}
             >
-              Streaks
+              Activity
           </button>
         </div>
 
@@ -3056,15 +2483,15 @@ function App() {
                   </div>
 
                   <div className="stats-section">
-                    <h2>XP Earned</h2>
-                    <div className="stat-value">{statsSummary.totalXp}</div>
-                    <div className="stat-subtitle">Total experience points</div>
+                    <h2>Quest Sessions</h2>
+                    <div className="stat-value">{statsSummary.questSessions}</div>
+                    <div className="stat-subtitle">Sessions linked to a quest</div>
                 </div>
 
                   <div className="stats-section">
-                    <h2>Coins Collected</h2>
-                    <div className="stat-value">{statsSummary.totalCoins}</div>
-                    <div className="stat-subtitle">From focused work</div>
+                    <h2>Quests Claimed</h2>
+                    <div className="stat-value">{game.state?.rewardHistory.length ?? 0}</div>
+                    <div className="stat-subtitle">All time</div>
                 </div>
 
                   <div className="stats-section">
@@ -3075,8 +2502,12 @@ function App() {
 
                   <div className="stats-section">
                     <h2>Current Level</h2>
-                    <div className="stat-value">{level}</div>
-                    <div className="stat-subtitle">XP: {xp} / {getTotalXpForLevel(level + 1)}</div>
+                    <div className="stat-value">{character ? character.level : '—'}</div>
+                    <div className="stat-subtitle">
+                      {character
+                        ? `XP: ${getLevelProgress(character, game.balance).xp} / ${getLevelProgress(character, game.balance).xpToNext}`
+                        : 'No character yet'}
+                    </div>
             </div>
           </div>
         </div>
@@ -3123,7 +2554,6 @@ function App() {
                         <div className="project-metrics">
                           <span>{project.sessions} sessions</span>
                           <span>{formatTime(project.time * 1000)}</span>
-                          <span>{project.xp} XP</span>
                   </div>
                         <div className="project-bar">
                           <div
@@ -3151,7 +2581,7 @@ function App() {
                       </span>
                     </div>
                     <div className="metric">
-                      <span className="metric-label">Best Streak</span>
+                      <span className="metric-label">Active Days (last 7)</span>
                       <span className="metric-value">
                         {getProductivityData().filter(d => d.minutes > 0).length} days
                       </span>
@@ -3223,10 +2653,11 @@ function App() {
                                 </div>
                               )}
                             </div>
-                            <div className="session-earnings">
-                              <span className="xp-earned">+{session.xpEarned} XP</span>
-                              <span className="coins-earned">+{session.coinsEarned} coins</span>
-                        </div>
+                            {session.questId && (
+                              <div className="session-earnings">
+                                <span className="xp-earned">⏱ {getQuestTitle(session.questId) ?? 'Deleted quest'}</span>
+                              </div>
+                            )}
                       </div>
                     );
                   })
@@ -3236,74 +2667,11 @@ function App() {
               </div>
             )}
 
-            {activeStatsTab === 'streaks' && (
+            {activeStatsTab === 'activity' && (
               <div className="streaks-tab">
                 <div className="streaks-header">
-                  <h3>🔥 Streak Statistics</h3>
-                  <p>Track your consistency and build habits with streaks!</p>
-                </div>
-
-                <div className="streaks-grid">
-                  <div className="streak-card current-streak">
-                    <div className="streak-icon">🔥</div>
-                    <div className="streak-info">
-                      <h4>Current Daily Streak</h4>
-                      <div className="streak-value">{currentStreak}</div>
-                      <p className="streak-description">
-                        {currentStreak === 0 ? 'Start your streak today!' :
-                         currentStreak === 1 ? 'Great start! Keep it up!' :
-                         `Keep going! You're on fire!`}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="streak-card longest-streak">
-                    <div className="streak-icon">🏆</div>
-                    <div className="streak-info">
-                      <h4>Longest Daily Streak</h4>
-                      <div className="streak-value">{longestStreak}</div>
-                      <p className="streak-description">
-                        {longestStreak === 0 ? 'Your best streak yet!' :
-                         `Your personal best! Aim to beat it!`}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="streak-card weekly-streak">
-                    <div className="streak-icon">📅</div>
-                    <div className="streak-info">
-                      <h4>Weekly Activity</h4>
-                      <div className="streak-value">{weeklyStreak > 0 ? 'Active' : 'Inactive'}</div>
-                      <p className="streak-description">
-                        {weeklyStreak > 0 ? 'You\'ve been active this week!' :
-                         'No activity this week yet.'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="streak-card task-streak">
-                    <div className="streak-icon">✅</div>
-                    <div className="streak-info">
-                      <h4>Task Completion Streak</h4>
-                      <div className="streak-value">{taskCompletionStreak}</div>
-                      <p className="streak-description">
-                        {taskCompletionStreak === 0 ? 'Complete tasks to build your streak!' :
-                         `Days of consistent task completion!`}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="streak-card freeze-streak">
-                    <div className="streak-icon">🧊</div>
-                    <div className="streak-info">
-                      <h4>Freeze Protection</h4>
-                      <div className="streak-value">{freezes}/5</div>
-                      <p className="streak-description">
-                        {freezes === 0 ? 'Earn freezes every 5 active days!' :
-                         `Protects your streak from breaking!`}
-                      </p>
-                    </div>
-                  </div>
+                  <h3>📅 Activity</h3>
+                  <p>Days with focus sessions or new tasks. Missing a day never resets anything.</p>
                 </div>
 
                 <div className="active-days-section">
@@ -3332,7 +2700,7 @@ function App() {
                   </div>
 
                   <div className="active-days-calendar">
-                    {getActiveDaysData().map((day, index) => (
+                    {getActiveDaysData().map((day) => (
                       <div
                         key={day.dateString}
                         className={`calendar-day ${day.isActive ? 'active' : 'inactive'} ${day.isToday ? 'today' : ''}`}
@@ -3357,16 +2725,6 @@ function App() {
                   </div>
                 </div>
 
-                <div className="streaks-tips">
-                  <h4>💡 Streak Tips</h4>
-                  <ul>
-                    <li><strong>Daily Streak:</strong> Use the app every day to build your streak</li>
-                    <li><strong>Weekly Activity:</strong> Shows if you've been active this week</li>
-                    <li><strong>Task Completion:</strong> Complete tasks daily to build this streak</li>
-                    <li><strong>Freeze Protection:</strong> Earn 2 freezes every 5 active days (max 5)</li>
-                    <li><strong>Auto-Protection:</strong> Freezes automatically save streaks ≥3 days when you miss a day</li>
-                  </ul>
-                </div>
               </div>
             )}
           </div>
@@ -3377,7 +2735,11 @@ function App() {
       {currentPage === 'shop' && (
         <div className="page shop-page">
           <h1>🛒 Store</h1>
-          <p>Build your own rewards catalog. Create items you can purchase later with your coins or gems.</p>
+          <p>Build your own rewards catalog and buy items with the Gold you earn from quests.</p>
+          <p className="shop-balance" data-testid="shop-gold">
+            Your Gold: <strong>{character ? character.gold : game.state?.pendingGold ?? 0}</strong>
+            {!character && ' — create a character on the Quests page to start buying rewards.'}
+          </p>
 
           <button
             className="add-shop-item-main-btn"
@@ -3399,7 +2761,7 @@ function App() {
                   <h3>{item.name}</h3>
                 <p>{item.description}</p>
                 <div className="shop-item-price">
-                  {item.price} {item.currency === 'coins' ? '🪙' : '💎'}
+                  {item.price} Gold
                 </div>
                 <div className="shop-item-actions">
                   <button
@@ -3417,28 +2779,27 @@ function App() {
                     🗑️
                   </button>
                 </div>
-                {item.type === 'lootbox' ? (
-                    <button
-                    className="shop-item-purchase-btn lootbox-btn"
-                    onClick={() => openLootBox(item)}
-                  >
-                    Open Loot Box
-                    </button>
-                ) : (
-                  <button
-                    className="shop-item-purchase-btn"
-                    onClick={() => purchaseItem(item)}
-                  >
-                    Purchase
-                  </button>
-                )}
+                <button
+                  className="shop-item-purchase-btn"
+                  onClick={() => purchaseItem(item)}
+                  disabled={!character || character.gold < item.price}
+                  title={!character ? 'Create a character first' : character.gold < item.price ? 'Not enough Gold' : ''}
+                >
+                  Purchase
+                </button>
                   </div>
             ))}
                 </div>
         </div>
       )}
 
-      {currentPage === 'quests' && <GamePage />}
+      {currentPage === 'quests' && (
+        <GamePage
+          game={game}
+          sessions={sessions}
+          timer={{ questId: sessionQuestId, isRunning: timerIsRunning, onTrack: trackQuestWithTimer }}
+        />
+      )}
 
       {/* SETTINGS PAGE */}
       {currentPage === 'settings' && (
@@ -3501,30 +2862,18 @@ function App() {
                           onChange={(e) => setDailyGoal(Math.max(1, parseInt(e.target.value) || 1))}
                         />
                         <select
-                          value={dailyGoalType}
-                          onChange={(e) => setDailyGoalType(e.target.value)}
+                          value={dailyGoalTimeUnit}
+                          onChange={(e) => setDailyGoalTimeUnit(e.target.value)}
+                          style={{ marginLeft: '8px' }}
                         >
-                          <option value="xp">XP</option>
-                          <option value="coins">Coins</option>
-                          <option value="time">Time</option>
+                          <option value="mins">Minutes</option>
+                          <option value="hours">Hours</option>
                         </select>
-                        {dailyGoalType === 'time' && (
-                          <select
-                            value={dailyGoalTimeUnit}
-                            onChange={(e) => setDailyGoalTimeUnit(e.target.value)}
-                            style={{ marginLeft: '8px' }}
-                          >
-                            <option value="mins">Minutes</option>
-                            <option value="hours">Hours</option>
-                          </select>
-                        )}
                       </div>
                       <div className="setting-item">
                         <label>Current progress:</label>
                         <span className="info-text">
-                          {dailyGoalType === 'xp' && 'Track total XP earned today'}
-                          {dailyGoalType === 'coins' && 'Track total coins earned today'}
-                          {dailyGoalType === 'time' && `Track total time spent today (${dailyGoalTimeUnit})`}
+                          {formatGoalProgress(getDailyProgress())} {dailyGoalTimeUnit === 'hours' ? 'hours' : 'minutes'} of focus today
                         </span>
                       </div>
                     </>
@@ -3555,17 +2904,18 @@ function App() {
                           onChange={(e) => setWeeklyGoal(Math.max(1, parseInt(e.target.value) || 1))}
                         />
                         <select
-                          value={weeklyGoalType}
-                          onChange={(e) => setWeeklyGoalType(e.target.value)}
+                          value={weeklyGoalTimeUnit}
+                          onChange={(e) => setWeeklyGoalTimeUnit(e.target.value)}
+                          style={{ marginLeft: '8px' }}
                         >
-                          <option value="xp">XP</option>
-                          <option value="coins">Coins</option>
+                          <option value="mins">Minutes</option>
+                          <option value="hours">Hours</option>
                         </select>
                       </div>
                       <div className="setting-item">
                         <label>Current progress:</label>
                         <span className="info-text">
-                          {weeklyGoalType === 'xp' ? 'Track total XP earned this week' : 'Track total coins earned this week'}
+                          {formatGoalProgress(getWeeklyProgress())} {weeklyGoalTimeUnit === 'hours' ? 'hours' : 'minutes'} of focus this week
                         </span>
                       </div>
                     </>
@@ -3573,329 +2923,6 @@ function App() {
                 </div>
               )}
             </div>
-
-            <div className="settings-section">
-              <h2>⚡ XP Settings</h2>
-              <div className="setting-item">
-                <label>Base XP per minute:</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="20"
-                  value={xpPerMinute}
-                  onChange={(e) => setXpPerMinute(Math.max(1, Math.min(20, parseInt(e.target.value) || 1)))}
-                />
-                <span className="setting-hint">XP earned per minute of focused work</span>
-              </div>
-              <div className="setting-item">
-                <label>Level progression:</label>
-                <span className="info-text">XP needed = level × 100</span>
-              </div>
-              <div className="setting-item">
-                <label>XP Multipliers:</label>
-                <div className="multiplier-settings">
-                  <div className="multiplier-item">
-                    <span>Task completion:</span>
-                    <input
-                      type="number"
-                      min="1.0"
-                      max="5.0"
-                      step="0.1"
-                      value={xpTaskCompletion}
-                      onChange={(e) => setXpTaskCompletion(Math.max(1.0, Math.min(5.0, parseFloat(e.target.value) || 1.0)))}
-                    />
-                    <span className="multiplier-label">× bonus</span>
-                  </div>
-                  <div className="multiplier-item">
-                    <span>Daily streak:</span>
-                    <input
-                      type="number"
-                      min="1.0"
-                      max="3.0"
-                      step="0.1"
-                      value={xpDailyStreak}
-                      onChange={(e) => setXpDailyStreak(Math.max(1.0, Math.min(3.0, parseFloat(e.target.value) || 1.0)))}
-                    />
-                    <span className="multiplier-label">× bonus</span>
-                  </div>
-                  <div className="multiplier-item">
-                    <span>Project completion:</span>
-                    <input
-                      type="number"
-                      min="1.0"
-                      max="5.0"
-                      step="0.1"
-                      value={xpProjectCompletion}
-                      onChange={(e) => setXpProjectCompletion(Math.max(1.0, Math.min(5.0, parseFloat(e.target.value) || 1.0)))}
-                    />
-                    <span className="multiplier-label">× bonus</span>
-                  </div>
-                </div>
-              </div>
-              <div className="setting-item">
-                <label>Achievement thresholds:</label>
-                <div className="achievement-settings">
-                  <div className="achievement-item">
-                    <span>Focus Master:</span>
-                    <input
-                      type="number"
-                      min="100"
-                      max="2000"
-                      value={xpFocusMasterThreshold}
-                      onChange={(e) => setXpFocusMasterThreshold(Math.max(100, Math.min(2000, parseInt(e.target.value) || 100)))}
-                    />
-                    <span className="achievement-label">+ XP in one session</span>
-                  </div>
-                  <div className="achievement-item">
-                    <span>Productivity Champion:</span>
-                    <input
-                      type="number"
-                      min="500"
-                      max="5000"
-                      value={xpProductivityChampionThreshold}
-                      onChange={(e) => setXpProductivityChampionThreshold(Math.max(500, Math.min(5000, parseInt(e.target.value) || 500)))}
-                    />
-                    <span className="achievement-label">+ weekly XP</span>
-                  </div>
-                  <div className="achievement-item">
-                    <span>Consistency King:</span>
-                    <input
-                      type="number"
-                      min="3"
-                      max="30"
-                      value={xpConsistencyKingStreak}
-                      onChange={(e) => setXpConsistencyKingStreak(Math.max(3, Math.min(30, parseInt(e.target.value) || 3)))}
-                    />
-                    <span className="achievement-label">-day streak</span>
-                  </div>
-                </div>
-              </div>
-              <div className="setting-actions">
-                <button
-                  className="reset-btn"
-                  onClick={() => setXpPerMinute(1)}
-                >
-                  Reset XP Rate
-                </button>
-                <button
-                  className="reset-btn"
-                  onClick={() => {
-                    setXpTaskCompletion(1.5);
-                    setXpDailyStreak(1.2);
-                    setXpProjectCompletion(2.0);
-                    setXpFocusMasterThreshold(500);
-                    setXpProductivityChampionThreshold(1000);
-                    setXpConsistencyKingStreak(7);
-                  }}
-                >
-                  Reset XP Multipliers
-                </button>
-              </div>
-            </div>
-
-            <div className="settings-section">
-              <h2>🪙 Coin Settings</h2>
-              <div className="setting-item">
-                <label>Base coins per minute:</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="20"
-                  value={coinsPerMinute}
-                  onChange={(e) => setCoinsPerMinute(Math.max(1, Math.min(20, parseInt(e.target.value) || 1)))}
-                />
-                <span className="setting-hint">Coins earned per minute of focused work</span>
-              </div>
-              <div className="setting-item">
-                <label>Gem exchange rate:</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="100"
-                  value={gemsPerCoinExchange}
-                  onChange={(e) => setGemsPerCoinExchange(Math.max(1, Math.min(100, parseInt(e.target.value) || 1)))}
-                />
-                <span className="setting-hint">Coins needed to buy 1 gem (click gem icon in header to purchase)</span>
-              </div>
-              <div className="setting-item">
-                <label>Coin bonuses:</label>
-                <div className="bonus-settings">
-                  <div className="bonus-item">
-                    <span>Task completion:</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="50"
-                      value={coinTaskCompletion}
-                      onChange={(e) => setCoinTaskCompletion(Math.max(0, Math.min(50, parseInt(e.target.value) || 0)))}
-                    />
-                    <span className="bonus-label">coins</span>
-                  </div>
-                  <div className="bonus-item">
-                    <span>Session milestone:</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      value={coinSessionMilestone}
-                      onChange={(e) => setCoinSessionMilestone(Math.max(0, Math.min(100, parseInt(e.target.value) || 0)))}
-                    />
-                    <span className="bonus-label">coins every 30 min</span>
-                  </div>
-                  <div className="bonus-item">
-                    <span>Daily login:</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="20"
-                      value={coinDailyLogin}
-                      onChange={(e) => setCoinDailyLogin(Math.max(0, Math.min(20, parseInt(e.target.value) || 0)))}
-                    />
-                    <span className="bonus-label">coins</span>
-                  </div>
-                  <div className="bonus-item">
-                    <span>Weekly goal achieved:</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="200"
-                      value={coinWeeklyGoal}
-                      onChange={(e) => setCoinWeeklyGoal(Math.max(0, Math.min(200, parseInt(e.target.value) || 0)))}
-                    />
-                    <span className="bonus-label">coins</span>
-                  </div>
-                </div>
-              </div>
-              <div className="setting-item">
-                <label>Coin multipliers:</label>
-                <div className="multiplier-settings">
-                  <div className="multiplier-item">
-                    <span>Weekend sessions:</span>
-                    <input
-                      type="number"
-                      min="1.0"
-                      max="3.0"
-                      step="0.1"
-                      value={coinWeekendMultiplier}
-                      onChange={(e) => setCoinWeekendMultiplier(Math.max(1.0, Math.min(3.0, parseFloat(e.target.value) || 1.0)))}
-                    />
-                    <span className="multiplier-label">× bonus</span>
-                  </div>
-                  <div className="multiplier-item">
-                    <span>Evening sessions (6-10 PM):</span>
-                    <input
-                      type="number"
-                      min="1.0"
-                      max="3.0"
-                      step="0.1"
-                      value={coinEveningMultiplier}
-                      onChange={(e) => setCoinEveningMultiplier(Math.max(1.0, Math.min(3.0, parseFloat(e.target.value) || 1.0)))}
-                    />
-                    <span className="multiplier-label">× bonus</span>
-                  </div>
-                  <div className="multiplier-item">
-                    <span>Long sessions (2+ hours):</span>
-                    <input
-                      type="number"
-                      min="1.0"
-                      max="3.0"
-                      step="0.1"
-                      value={coinLongSessionMultiplier}
-                      onChange={(e) => setCoinLongSessionMultiplier(Math.max(1.0, Math.min(3.0, parseFloat(e.target.value) || 1.0)))}
-                    />
-                    <span className="multiplier-label">× bonus</span>
-                  </div>
-                </div>
-              </div>
-              <div className="setting-item">
-                <label>Shop discounts:</label>
-                <div className="discount-settings">
-                  <div className="discount-item">
-                    <input
-                      type="number"
-                      min="100"
-                      max="2000"
-                      value={shopDiscountTier1}
-                      onChange={(e) => setShopDiscountTier1(Math.max(100, Math.min(2000, parseInt(e.target.value) || 100)))}
-                    />
-                    <span>+ coins:</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="50"
-                      value={shopDiscountTier1Percent}
-                      onChange={(e) => setShopDiscountTier1Percent(Math.max(0, Math.min(50, parseInt(e.target.value) || 0)))}
-                    />
-                    <span className="discount-label">% off</span>
-                  </div>
-                  <div className="discount-item">
-                    <input
-                      type="number"
-                      min="500"
-                      max="5000"
-                      value={shopDiscountTier2}
-                      onChange={(e) => setShopDiscountTier2(Math.max(500, Math.min(5000, parseInt(e.target.value) || 500)))}
-                    />
-                    <span>+ coins:</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="70"
-                      value={shopDiscountTier2Percent}
-                      onChange={(e) => setShopDiscountTier2Percent(Math.max(0, Math.min(70, parseInt(e.target.value) || 0)))}
-                    />
-                    <span className="discount-label">% off</span>
-                  </div>
-                  <div className="discount-item">
-                    <input
-                      type="number"
-                      min="1000"
-                      max="10000"
-                      value={shopDiscountTier3}
-                      onChange={(e) => setShopDiscountTier3(Math.max(1000, Math.min(10000, parseInt(e.target.value) || 1000)))}
-                    />
-                    <span>+ coins:</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="90"
-                      value={shopDiscountTier3Percent}
-                      onChange={(e) => setShopDiscountTier3Percent(Math.max(0, Math.min(90, parseInt(e.target.value) || 0)))}
-                    />
-                    <span className="discount-label">% off</span>
-                  </div>
-                </div>
-              </div>
-              <div className="setting-actions">
-                <button
-                  className="reset-btn"
-                  onClick={() => setCoinsPerMinute(2)}
-                >
-                  Reset Coin Rate
-                </button>
-                <button
-                  className="reset-btn"
-                  onClick={() => {
-                    setCoinTaskCompletion(5);
-                    setCoinSessionMilestone(10);
-                    setCoinDailyLogin(2);
-                    setCoinWeeklyGoal(50);
-                    setCoinWeekendMultiplier(1.5);
-                    setCoinEveningMultiplier(1.3);
-                    setCoinLongSessionMultiplier(1.2);
-                    setShopDiscountTier1(500);
-                    setShopDiscountTier1Percent(10);
-                    setShopDiscountTier2(1000);
-                    setShopDiscountTier2Percent(20);
-                    setShopDiscountTier3(2000);
-                    setShopDiscountTier3Percent(30);
-                  }}
-                >
-                  Reset Coin System
-                </button>
-              </div>
-            </div>
-
 
             <div className="settings-section">
               <h2>🔧 Reset</h2>
@@ -3934,14 +2961,20 @@ function App() {
                 <span className="summary-value">{formatDuration(lastSessionData.durationSec)}</span>
               </div>
 
-              <div className="summary-item">
-                <span className="summary-label">⚡ XP Earned:</span>
-                <span className="summary-value xp-value">+{lastSessionData.xpEarned}</span>
-              </div>
+              {lastSessionData.projectId && (
+                <div className="summary-item">
+                  <span className="summary-label">📁 Project:</span>
+                  <span className="summary-value">{getProjectName(lastSessionData.projectId)}</span>
+                </div>
+              )}
 
               <div className="summary-item">
-                <span className="summary-label">🪙 Coins Earned:</span>
-                <span className="summary-value coin-value">+{lastSessionData.coinsEarned}</span>
+                <span className="summary-label">⚔️ Quest:</span>
+                <span className="summary-value">
+                  {lastSessionData.questId
+                    ? `${getQuestTitle(lastSessionData.questId) ?? 'Deleted quest'} — focus time recorded`
+                    : 'Not linked to a quest'}
+                </span>
               </div>
 
               {/* Task Movements Section */}
@@ -3985,24 +3018,6 @@ function App() {
           <div className="modal add-shop-item-modal" onClick={(e) => e.stopPropagation()}>
             <h2>{editingShopItem ? 'Edit Shop Item' : 'Create New Shop Item'}</h2>
             
-            {/* Tab Navigation */}
-            <div className="shop-modal-tabs">
-              <button
-                className={`shop-modal-tab ${shopItemModalTab === 'normal' ? 'active' : ''}`}
-                onClick={() => setShopItemModalTab('normal')}
-              >
-                Normal Item
-              </button>
-              <button
-                className={`shop-modal-tab ${shopItemModalTab === 'lootbox' ? 'active' : ''}`}
-                onClick={() => setShopItemModalTab('lootbox')}
-              >
-                Loot Box
-              </button>
-            </div>
-
-            {/* Normal Item Tab Content */}
-            {shopItemModalTab === 'normal' && (
               <div className="normal-item-form">
             <div className="modal-section">
               <label>Select Icon</label>
@@ -4044,7 +3059,7 @@ function App() {
 
             <div className="modal-row">
               <div className="modal-section">
-                <label htmlFor="shop-modal-price">Price</label>
+                <label htmlFor="shop-modal-price">Price (Gold)</label>
                 <input
                   id="shop-modal-price"
                   type="number"
@@ -4054,133 +3069,14 @@ function App() {
                   onChange={(e) => setNewShopItemPrice(e.target.value)}
                 />
               </div>
-              <div className="modal-section">
-                <label htmlFor="shop-modal-currency">Currency</label>
-                <select
-                  id="shop-modal-currency"
-                  value={newShopItemCurrency}
-                  onChange={(e) => setNewShopItemCurrency(e.target.value)}
-                >
-                  <option value="coins">Coins</option>
-                  <option value="gems">Gems</option>
-                </select>
-              </div>
           </div>
         </div>
-      )}
-
-            {/* Loot Box Tab Content */}
-            {shopItemModalTab === 'lootbox' && (
-              <div className="loot-box-form">
-                <div className="modal-section">
-                  <label htmlFor="lootbox-name">Loot Box Name</label>
-                  <input
-                    id="lootbox-name"
-                    type="text"
-                    placeholder="e.g. Daily Treasure Box"
-                    value={lootBoxName}
-                    onChange={(e) => setLootBoxName(e.target.value)}
-                  />
-            </div>
-
-                <div className="modal-section">
-                  <label htmlFor="lootbox-description">Description (optional)</label>
-                  <textarea
-                    id="lootbox-description"
-                    placeholder="Describe what this loot box contains"
-                    value={lootBoxDescription}
-                    onChange={(e) => setLootBoxDescription(e.target.value)}
-                    rows={2}
-                  />
-              </div>
-
-                <div className="modal-row">
-                  <div className="modal-section">
-                    <label htmlFor="lootbox-price">Price</label>
-                  <input
-                      id="lootbox-price"
-                    type="number"
-                    min="1"
-                      placeholder="100"
-                      value={lootBoxPrice}
-                      onChange={(e) => setLootBoxPrice(e.target.value)}
-                    />
-                </div>
-                  <div className="modal-section">
-                    <label htmlFor="lootbox-currency">Currency</label>
-                  <select
-                      id="lootbox-currency"
-                      value={lootBoxCurrency}
-                      onChange={(e) => setLootBoxCurrency(e.target.value)}
-                    >
-                    <option value="coins">Coins</option>
-                      <option value="gems">Gems</option>
-                  </select>
-                </div>
-                </div>
-
-                <div className="modal-section">
-                  <label>Loot Box Items <button type="button" onClick={addLootBoxItem} className="add-loot-item-btn">+</button></label>
-                  <div className="loot-items-list">
-                    {lootBoxItems.map((item, index) => (
-                      <div key={item.id} className="loot-item-row">
-                    <input
-                          type="text"
-                          placeholder={`Item ${index + 1} name`}
-                          value={item.name}
-                          onChange={(e) => updateLootBoxItem(item.id, 'name', e.target.value)}
-                          className="loot-item-name"
-                        />
-                  <input
-                    type="number"
-                          placeholder="Weight"
-                    min="1"
-                          value={item.weight}
-                          onChange={(e) => updateLootBoxItem(item.id, 'weight', parseInt(e.target.value) || 1)}
-                          className="loot-item-weight"
-                        />
-                    <input
-                          type="text"
-                          placeholder="Icon"
-                          value={item.icon}
-                          onChange={(e) => updateLootBoxItem(item.id, 'icon', e.target.value)}
-                          className="loot-item-icon"
-                          maxLength="2"
-                        />
-                        {lootBoxItems.length > 1 && (
-                <button
-                            type="button"
-                            onClick={() => removeLootBoxItem(item.id)}
-                            className="remove-loot-item-btn"
-                          >
-                            ×
-                </button>
-                        )}
-            </div>
-              ))}
-            </div>
-                  <small className="weight-explanation">
-                    Higher weight = higher chance. Total weight: {lootBoxItems.reduce((sum, item) => sum + item.weight, 0)}
-                  </small>
-          </div>
-        </div>
-      )}
 
             <div className="modal-actions">
                       <button
                 type="button"
                 className="modal-cancel-btn"
-                        onClick={() => {
-                  setNewShopItemName('');
-                  setNewShopItemDescription('');
-                  setNewShopItemPrice('');
-                  setNewShopItemIcon('🎁');
-                  setLootBoxName('');
-                  setLootBoxDescription('');
-                  setLootBoxPrice('');
-                  setLootBoxItems([{ id: 1, name: '', weight: 1, icon: '🎁' }]);
-                  setShowAddShopItemModal(false);
-                }}
+                        onClick={resetShopItemForm}
               >
                 Cancel
                       </button>
@@ -4189,7 +3085,7 @@ function App() {
                 className="modal-submit-btn"
                 onClick={createShopItem}
               >
-                {editingShopItem ? (shopItemModalTab === 'normal' ? 'Update Item' : 'Update Loot Box') : (shopItemModalTab === 'normal' ? 'Create Item' : 'Create Loot Box')}
+                {editingShopItem ? 'Update Item' : 'Create Item'}
               </button>
             </div>
 
@@ -4223,98 +3119,8 @@ function App() {
         </div>
       )}
 
-      {/* GEM PURCHASE MODAL */}
-      {showGemPurchaseModal && (
-        <div className="modal-backdrop" onClick={() => setShowGemPurchaseModal(false)}>
-          <div className="modal gem-purchase-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>💎 Buy Gems</h2>
-            </div>
-
-            <div className="gem-purchase-content">
-              <div className="exchange-rate-info">
-                <p>Exchange Rate: <strong>{gemsPerCoinExchange} coins = 1 gem</strong></p>
-                <p className="rate-description">You can change this rate in Settings → Coin Settings</p>
-              </div>
-
-              <div className="purchase-section">
-                <label htmlFor="gem-amount">Number of Gems to Buy:</label>
-                <input
-                  id="gem-amount"
-                  type="number"
-                  min="1"
-                  max="100"
-                  value={gemPurchaseAmount}
-                  onChange={(e) => {
-                    setGemPurchaseAmount(Math.max(1, parseInt(e.target.value) || 1));
-                    setShowInsufficientFunds(false);
-                  }}
-                />
-
-                <div className="purchase-summary">
-                  <div className="summary-row">
-                    <span>Gems:</span>
-                    <span>{gemPurchaseAmount}</span>
-                  </div>
-                  <div className="summary-row">
-                    <span>Cost:</span>
-                    <span>{gemPurchaseAmount * gemsPerCoinExchange} coins</span>
-                  </div>
-                  <div className="summary-row total">
-                    <span>Current Balance:</span>
-                    <span>{coins} coins, {gems} gems</span>
-                  </div>
-                </div>
-
-                {showInsufficientFunds && (
-                  <div className="insufficient-funds">
-                    ⚠️ You don't have enough coins for this purchase
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="modal-actions">
-              <button
-                className="btn-secondary"
-                onClick={() => setShowGemPurchaseModal(false)}
-              >
-                Cancel
-              </button>
-              <button
-                className="btn-primary"
-                onClick={() => {
-                  const cost = gemPurchaseAmount * gemsPerCoinExchange;
-                  const confirmed = window.confirm(`Purchase ${gemPurchaseAmount} gems for ${cost} coins?`);
-                  if (!confirmed) return;
-
-                  if (cost <= coins) {
-                    setCoins(prev => prev - cost);
-                    setGems(prev => prev + gemPurchaseAmount);
-                    setShowGemPurchaseModal(false);
-                    setGemPurchaseAmount(1);
-                    setShowInsufficientFunds(false);
-                    // Show success message
-                    alert(`Successfully purchased ${gemPurchaseAmount} gems for ${cost} coins!`);
-                  } else {
-                    setShowInsufficientFunds(true);
-                  }
-                }}
-              >
-                Buy Gems
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
     </div>
   );
-}
-
-// Helper functions
-function getTotalXpForLevel(level) {
-  return level * 100;
 }
 
 export default App;
